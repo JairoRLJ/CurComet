@@ -54,7 +54,27 @@ NeonTrail nem dos cursores dele. Mantenha assim.
 - Não existe `gh` instalado nesta máquina; o estado dos builds se lê pela API pública
   (`api.github.com/repos/JairoRLJ/CurComet/actions/runs`).
 
-## Estado atual (versão 2.1.0)
+## Estado atual (versão 2.1.1, ainda não publicada como release)
+
+Pedidos do Jairo em 2026-12-03, feitos no app e no protótipo:
+- **Neon é só o traço.** A caixa "Faíscas" (classe `Faisca`, partículas extras em
+  qualquer tema) foi **removida**; o tema Faíscas faz o mesmo. `carregar()` descarta a
+  chave `faiscas` dos `.curcomet.json` antigos, porque só aceita chaves do `PADRAO`.
+- **Degradê:** `PALETAS` (seis paletas de cores análogas, 3 cores cada) e a chave
+  `paleta`. A cauda usa as cores da ponta para a cabeça, com a opacidade subindo
+  junto; bola, partículas e cursor usam a última cor (`Rastro.cor()`). Escolher uma
+  cor única ou marcar a cor do Windows sai do degradê, e vice-versa.
+- "Usar a cor de destaque do Windows" foi para a aba Rastro, abaixo das cores.
+- **Festa** menor (30 confetes, alcance ~55 px) e efeito novo **Dinheiro** (7 notinhas
+  verdes de ~10 px, desenho original).
+- A lista de estilos de cursor tem a prévia de cada estilo como ícone, na cor atual; o
+  item "Do Windows" mostra a seta instalada (`seta_do_windows()`, lê
+  `HKCU\Control Panel\Cursors`, só para exibir — nada é copiado).
+Testado com uma cópia do código: neon sem partículas, festa e dinheiro desenham,
+degradê aparece, exclusão degradê/cor do Windows, prévias não vazias. O protótipo foi
+testado no painel do navegador.
+
+## Estado da versão 2.1.0
 
 A 2.1.0 trouxe do protótipo para o app tudo **menos a apresentação** (decisão do Jairo
 em 2026-12-03: apresentação vira **outro projeto**; não a coloque no CurComet). Entraram:

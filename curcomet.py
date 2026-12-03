@@ -13,7 +13,7 @@ from collections import deque
 from pathlib import Path
 
 from PySide6.QtCore import (QAbstractNativeEventFilter, QPoint, QPointF, QRect, QRectF,
-                            Qt, QTimer)
+                            QSize, Qt, QTimer)
 from PySide6.QtGui import (QAction, QColor, QCursor, QGuiApplication, QIcon, QImage,
                            QKeySequence, QLinearGradient, QPainter, QPainterPath,
                            QPen, QPixmap, QPolygonF)
@@ -24,14 +24,26 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QColorDialog, QComboBox,
                                QVBoxLayout, QWidget)
 
 APP = "CurComet"
-VERSAO = "2.1.0"
+VERSAO = "2.1.1"
 CONFIG = Path.home() / ".curcomet.json"
+
+# Degradês: cada um anda num arco curto do círculo de cores (cores análogas),
+# por isso combinam; a primeira cor fica na ponta da cauda, a última na cabeça.
+PALETAS = {
+    "Aurora": ["#3ad6ff", "#3affc8", "#b4ff39"],
+    "Pôr do sol": ["#ff3b6b", "#ff7a3d", "#ffc23d"],
+    "Oceano": ["#3a5bff", "#3a9bff", "#3ad6ff"],
+    "Lavanda": ["#5b5cff", "#8b5cff", "#ff4fd8"],
+    "Brasa": ["#ff3b47", "#ff6a2b", "#ffb020"],
+    "Menta": ["#2bd98a", "#7ff2c4", "#e6fff5"],
+}
 
 PALETA = ["#b4ff39", "#3ad6ff", "#ff4fd8", "#ffb020", "#8b5cff", "#ff3b47", "#ffffff"]
 
 PADRAO = {
     "cor": "#b4ff39",
     "corSistema": False,    # usa a cor de destaque do Windows
+    "paleta": "",           # nome em PALETAS para rastro em degradê; "" = cor única
     "largura": 5,           # px do traço junto ao cursor
     "comprimento": 18,      # quantos pontos a cauda guarda
     "brilho": 11,           # px de halo em volta do traço
@@ -44,7 +56,6 @@ PADRAO = {
     "bolaParado": True,     # mantém a bola com o cursor parado
     "velocidade": True,     # rastro reage à velocidade do cursor
     "velForca": 60,         # % de quanto reage
-    "faiscas": True,
     "pausarTelaCheia": True,
     "tema": "neon",         # rastro temático (TEMAS)
     "explosao": "faiscas",  # efeito do clique esquerdo (EFEITOS)
@@ -237,22 +248,6 @@ def fita(pts, meias):
     return cam
 
 
-class Faisca:
-    __slots__ = ("x", "y", "vx", "vy", "vida", "total")
-
-    def __init__(self, x, y, vx, vy, vida):
-        self.x, self.y, self.vx, self.vy = x, y, vx, vy
-        self.vida = self.total = vida
-
-    def passo(self, dt):
-        self.x += self.vx * dt
-        self.y += self.vy * dt
-        self.vy += 220 * dt          # gravidade leve, para a faísca cair
-        self.vx *= 0.98
-        self.vida -= dt
-        return self.vida > 0
-
-
 # --------------------------------------------------------------------------
 # camada do rastro
 # --------------------------------------------------------------------------
@@ -427,13 +422,25 @@ def _raio():
 
 def _festa():
     parts = []
-    for _ in range(54):
-        a, v = random.uniform(0, math.tau), 90 + random.random() * 280
-        parts.append({"x": 0.0, "y": 0.0, "vx": math.cos(a) * v, "vy": math.sin(a) * v - 120,
-                      "g": 420, "r": 3 + random.random() * 4, "s": random.random(),
+    for _ in range(30):
+        a, v = random.uniform(0, math.tau), 50 + random.random() * 120
+        parts.append({"x": 0.0, "y": 0.0, "vx": math.cos(a) * v, "vy": math.sin(a) * v - 70,
+                      "g": 300, "r": 2 + random.random() * 2.5, "s": random.random(),
                       "confete": True, "cor": random.choice(CONFETE),
                       "rot": random.uniform(0, math.tau), "vrot": (random.random() - 0.5) * 14,
                       "prop": 1.4 + random.random() * 1.6, "fase": random.uniform(0, math.tau)})
+    return parts
+
+
+def _dinheiro():
+    """Poucas notinhas que sobem um pouco e caem balançando."""
+    parts = []
+    for _ in range(7):
+        a, v = random.uniform(-math.pi * 0.85, -math.pi * 0.15), 40 + random.random() * 60
+        parts.append({"x": 0.0, "y": 0.0, "vx": math.cos(a) * v, "vy": math.sin(a) * v,
+                      "g": 140, "r": 9 + random.random() * 2, "s": random.random(),
+                      "confete": True, "rot": random.uniform(-0.6, 0.6),
+                      "vrot": (random.random() - 0.5) * 5, "fase": random.uniform(0, math.tau)})
     return parts
 
 
@@ -454,8 +461,10 @@ EFEITOS = {
     "tiro": {"nome": "Marca de tiro", "dur": 1.4, "aditivo": False, "arraste": 0.88,
              "criar": _tiro},
     "raio": {"nome": "Relâmpago", "dur": 0.42, "aditivo": True, "criar": _raio},
-    "festa": {"nome": "Festa", "dur": 2.2, "aditivo": False, "arraste": 0.985,
+    "festa": {"nome": "Festa", "dur": 1.4, "aditivo": False, "arraste": 0.975,
               "criar": _festa},
+    "dinheiro": {"nome": "Dinheiro", "dur": 1.3, "aditivo": False, "arraste": 0.97,
+                 "criar": _dinheiro},
 }
 
 
@@ -538,6 +547,20 @@ class Explosao:
                 p.fillRect(QRectF(-q["r"] / 2, -q["r"] * q["prop"] / 2, q["r"], q["r"] * q["prop"]),
                            QColor(q["cor"]))
                 p.restore()
+        elif tipo == "dinheiro":
+            for q in self.part:
+                w, h = q["r"], q["r"] * 0.5
+                p.save()
+                p.translate(x + q["x"], y + q["y"])
+                p.rotate(math.degrees(q["rot"]))
+                p.setOpacity(min(1.0, k * 1.5))
+                p.setPen(QPen(QColor("#1f5c36"), 0.8))
+                p.setBrush(QColor("#5fbf7f"))
+                p.drawRect(QRectF(-w / 2, -h / 2, w, h))
+                p.setBrush(QColor("#d9f2e0"))
+                p.setPen(Qt.NoPen)
+                p.drawEllipse(QPointF(0, 0), h * 0.28, h * 0.28)
+                p.restore()
         elif tipo == "tiro":
             if self.t < 0.14:
                 fl = 1 - self.t / 0.14
@@ -582,7 +605,6 @@ class Rastro(QWidget):
         super().__init__(None)
         self.cfg = cfg
         self.pontos = deque(maxlen=400)
-        self.faiscas = []
         self.restos = []          # partículas do rastro temático
         self.explosoes = []       # efeitos de clique em andamento
         self.apertado = False     # botão esquerdo no tique anterior
@@ -644,7 +666,16 @@ class Rastro(QWidget):
         setw(h, GWL_EXSTYLE,
              estilo | WS_EX_TRANSPARENT | WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE)
 
+    def cores(self):
+        """Cores da cauda, da ponta para a cabeça."""
+        nomes = PALETAS.get(self.cfg.get("paleta", ""))
+        return [QColor(c) for c in nomes] if nomes else [self.cor()]
+
     def cor(self):
+        """Cor única do resto do desenho (bola, partículas, cursor): a da cabeça."""
+        nomes = PALETAS.get(self.cfg.get("paleta", ""))
+        if nomes:
+            return QColor(nomes[-1])
         if self.cfg["corSistema"]:
             c = cor_do_sistema()
             if c:
@@ -662,10 +693,10 @@ class Rastro(QWidget):
         extra = [(s.x, s.y) for s in self.restos]
         for e in self.explosoes:
             extra.extend(e.extremos())
-        xs = [q.x() for q, _ in self.pontos] + [s.x for s in self.faiscas] + [x for x, _ in extra]
+        xs = [q.x() for q, _ in self.pontos] + [x for x, _ in extra]
         if not xs:
             return None
-        ys = [q.y() for q, _ in self.pontos] + [s.y for s in self.faiscas] + [y for _, y in extra]
+        ys = [q.y() for q, _ in self.pontos] + [y for _, y in extra]
         o = self.geometry().topLeft()
         folga = self._folga() + (40 if self.restos else 0)  # notas e fumaça crescem até ~40 px
         return QRect(int(min(xs) - o.x() - folga), int(min(ys) - o.y() - folga),
@@ -682,9 +713,8 @@ class Rastro(QWidget):
             self.update(alvo)
 
     def _limpar(self):
-        if self.pontos or self.faiscas or self.restos or self.explosoes:
+        if self.pontos or self.restos or self.explosoes:
             self.pontos.clear()
-            self.faiscas.clear()
             self.restos.clear()
             self.explosoes.clear()
             self._repintar()
@@ -711,7 +741,7 @@ class Rastro(QWidget):
         alvo = QPointF(*self._cursor())
         parado = (alvo - self.cabeca).manhattanLength() < 0.5
         # cauda já encolhida e cursor parado: nada muda, não repinta
-        if (parado and not self.faiscas and not self.restos and not self.explosoes
+        if (parado and not self.restos and not self.explosoes
                 and len(self.pontos) <= 2):
             self.velocidade = 0.0
             self.timer.setInterval(50)
@@ -728,16 +758,6 @@ class Rastro(QWidget):
         # média exponencial: sem ela a velocidade pisca a cada quadro
         self.velocidade += (d / dt - self.velocidade) * 0.25
 
-        if self.ultimo is not None and self.cfg["faiscas"]:
-            dd = math.hypot(self.cabeca.x() - self.ultimo.x(), self.cabeca.y() - self.ultimo.y())
-            if dd > 14 and len(self.faiscas) < 120:
-                for _ in range(min(3, int(dd / 14))):
-                    ang = random.uniform(0, math.tau)
-                    vel = random.uniform(30, 150)
-                    self.faiscas.append(Faisca(
-                        self.cabeca.x(), self.cabeca.y(),
-                        math.cos(ang) * vel, math.sin(ang) * vel - 40,
-                        random.uniform(0.25, 0.6)))
         if self.ultimo is not None:
             tema = self.cfg["tema"] if self.cfg["tema"] in TEMAS else "neon"
             t = TEMAS[tema]
@@ -754,7 +774,6 @@ class Rastro(QWidget):
         while len(self.pontos) > max(2, int(self.cfg["comprimento"])):
             self.pontos.popleft()
 
-        self.faiscas = [s for s in self.faiscas if s.passo(dt)]
         self.restos = [s for s in self.restos if s.passo(dt)]
         self.explosoes = [e for e in self.explosoes if e.passo(dt)]
         self._repintar()
@@ -768,7 +787,7 @@ class Rastro(QWidget):
         return 1.0 + (float(self.cfg["velForca"]) / 100.0) * k
 
     def paintEvent(self, _):
-        if not (self.pontos or self.faiscas or self.restos or self.explosoes):
+        if not (self.pontos or self.restos or self.explosoes):
             return
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing, True)
@@ -781,16 +800,6 @@ class Rastro(QWidget):
         if self.cfg["ponta"] > 0 and pts:
             self._bola(p, pts[-1], cor)
 
-        p.setCompositionMode(QPainter.CompositionMode_Plus)
-        p.setPen(Qt.NoPen)
-        for s in self.faiscas:
-            k = s.vida / s.total
-            c = clarear(cor, 0.5)
-            c.setAlphaF(k * 0.9)
-            p.setBrush(c)
-            r = 1.0 + 1.8 * k
-            p.drawEllipse(QPointF(s.x - orig.x(), s.y - orig.y()), r, r)
-
         if self.restos or self.explosoes:
             p.translate(-orig)  # partículas e explosões guardam coordenadas de tela
             for s in self.restos:
@@ -801,6 +810,7 @@ class Rastro(QWidget):
         p.end()
 
     def _cauda(self, p, pts, cor):
+        cores = self.cores()
         v = self._fator_velocidade()
         largura = max(1.0, float(self.cfg["largura"])) * v
         halo = max(0.0, float(self.cfg["brilho"])) * float(self.cfg["halo"]) / 100.0
@@ -816,7 +826,7 @@ class Rastro(QWidget):
         # ponta e o degradê não teria direção: aí a opacidade vira constante.
         reto = math.hypot(suave[-1].x() - suave[0].x(), suave[-1].y() - suave[0].y()) > 24
 
-        def pintar(escala, alfa, c0):
+        def pintar(escala, alfa, cores):
             meias = []
             for i in range(n):
                 t = i / (n - 1)
@@ -824,24 +834,20 @@ class Rastro(QWidget):
             cam = fita(suave, meias)
             if reto:
                 g = QLinearGradient(suave[0], suave[-1])
-                a = QColor(c0)
-                a.setAlphaF(0.0)
-                b = QColor(c0)
-                b.setAlphaF(alfa)
-                g.setColorAt(0.0, a)
-                g.setColorAt(1.0, b)
+                paradas = cores if len(cores) > 1 else cores * 2
+                for j, c in enumerate(paradas):
+                    pos = j / (len(paradas) - 1)
+                    g.setColorAt(pos, rgba(c, alfa * pos))  # a opacidade sobe da ponta à cabeça
                 p.fillPath(cam, g)
             else:
-                c = QColor(c0)
-                c.setAlphaF(alfa * 0.8)
-                p.fillPath(cam, c)
+                p.fillPath(cam, rgba(cores[-1], alfa * 0.8))
 
         p.setCompositionMode(QPainter.CompositionMode_Plus)  # luz soma entre camadas
         if halo > 0.5:
-            pintar(1.0 + halo * 2.2 / max(1.0, largura), 0.10, cor)
-            pintar(1.0 + halo * 1.5 / max(1.0, largura), 0.16, cor)
-        pintar(1.0, 0.75, cor)
-        pintar(0.42, 0.85, clarear(cor, 0.75))
+            pintar(1.0 + halo * 2.2 / max(1.0, largura), 0.10, cores)
+            pintar(1.0 + halo * 1.5 / max(1.0, largura), 0.16, cores)
+        pintar(1.0, 0.75, cores)
+        pintar(0.42, 0.85, [clarear(c, 0.75) for c in cores])
 
     def _bola(self, p, c, cor):
         if not self.cfg["bolaParado"] and self.velocidade < 20:
@@ -944,6 +950,21 @@ def imagem_cursor(chave, cor, lado):
         p.drawPolygon(seta)
     p.end()
     return img
+
+
+def seta_do_windows():
+    """Arquivo da seta que o usuário usa hoje, para a prévia. None se não houver."""
+    if sys.platform != "win32":
+        return None
+    try:
+        import os
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Control Panel\Cursors") as k:
+            v, _ = winreg.QueryValueEx(k, "Arrow")
+        v = os.path.expandvars(v)
+        return v if v and Path(v).exists() else None
+    except Exception:
+        return None  # esquema padrão do Windows não grava caminho
 
 
 def restaurar_cursor():
@@ -1191,11 +1212,29 @@ class Ajustes(QWidget):
             b = QPushButton()
             b.setFixedSize(30, 30)
             b.setStyleSheet(f"background:{hexa};border:2px solid #444;border-radius:15px;")
-            b.clicked.connect(lambda _=False, h=hexa: self._set("cor", h))
+            b.clicked.connect(lambda _=False, h=hexa: self._cor_unica(h))
             linha.addWidget(b)
         outra = QPushButton("Outra…")
         outra.clicked.connect(self._escolher_cor)
         linha.addWidget(outra)
+        linha.addStretch(1)
+        v.addLayout(linha)
+        self.controles["corSistema"] = c = QCheckBox("Usar a cor de destaque do Windows")
+        c.setChecked(bool(self.cfg["corSistema"]))
+        c.toggled.connect(lambda b: self._set("corSistema", b))
+        v.addWidget(c)
+
+        v.addWidget(QLabel("Degradê"))
+        linha = QHBoxLayout()
+        for nome, cores in PALETAS.items():
+            b = QPushButton()
+            b.setFixedSize(46, 22)
+            b.setToolTip(nome)
+            paradas = ", ".join(f"stop:{j / (len(cores) - 1):.2f} {c}" for j, c in enumerate(cores))
+            b.setStyleSheet("border:2px solid #444;border-radius:11px;"
+                            f"background:qlineargradient(x1:0,y1:0,x2:1,y2:0,{paradas});")
+            b.clicked.connect(lambda _=False, n=nome: self._set("paleta", n))
+            linha.addWidget(b)
         linha.addStretch(1)
         v.addLayout(linha)
 
@@ -1205,7 +1244,6 @@ class Ajustes(QWidget):
 
         self.controles["bolaParado"] = self._caixa(v, "bolaParado",
                                                    "Manter a bola com o cursor parado")
-        self.controles["faiscas"] = self._caixa(v, "faiscas", "Faíscas")
         self.controles["velocidade"] = self._caixa(v, "velocidade",
                                                    "Rastro reage à velocidade")
         v.addLayout(self._grade(["velForca"]))
@@ -1247,6 +1285,9 @@ class Ajustes(QWidget):
             c.setCurrentIndex(max(0, c.findData(self.cfg[chave])))
             c.currentIndexChanged.connect(lambda _, k=chave, c=c: self._set(k, c.currentData()))
             self.controles[chave] = c
+            if chave == "cursor":
+                c.setIconSize(QSize(32, 32))
+                self._icones_cursor()
             g.addWidget(QLabel(rotulo), r, 0)
             g.addWidget(c, r, 1)
         nota = QLabel("Neon é só o traço; os outros temas somam partículas. Fumaça, marca de "
@@ -1266,8 +1307,6 @@ class Ajustes(QWidget):
             v, "iniciarComWindows", "Iniciar junto com o Windows")
         self.controles["pausarTelaCheia"] = self._caixa(
             v, "pausarTelaCheia", "Pausar em jogos e apresentações em tela cheia")
-        self.controles["corSistema"] = self._caixa(
-            v, "corSistema", "Usar a cor de destaque do Windows")
         v.addLayout(self._grade(["fps"]))
         v.addWidget(QLabel("Menos quadros por segundo gasta menos processador, "
                            "em troca de um rastro menos fluido."))
@@ -1335,8 +1374,30 @@ class Ajustes(QWidget):
                 c.blockSignals(False)
             QMessageBox.warning(self, APP, "Não consegui gravar a inicialização "
                                            "automática no registro do Windows.")
+        # degradê e cor do Windows se excluem
+        if chave == "paleta" and valor:
+            self.cfg["corSistema"] = False
+            self._recarregar_controles()
+        if chave == "corSistema" and valor:
+            self.cfg["paleta"] = ""
+        if chave in ("cor", "corSistema", "paleta"):
+            self._icones_cursor()
         salvar(self.cfg)
         self.aplicar()
+
+    def _icones_cursor(self):
+        """Prévia de cada estilo na própria lista, já com a cor do rastro."""
+        c = self.controles.get("cursor")
+        if not c:
+            return
+        cor = self.rastro.cor().name()
+        for i in range(c.count()):
+            k = c.itemData(i)
+            if k == "sistema":
+                img = QImage(seta_do_windows() or "")
+            else:
+                img = imagem_cursor(k, cor, 64)
+            c.setItemIcon(i, QIcon(QPixmap.fromImage(img)))
 
     def _set_atalho(self, nome, texto):
         self.cfg["atalhos"][nome] = texto
@@ -1346,10 +1407,14 @@ class Ajustes(QWidget):
             "Combinação recusada pelo Windows (outro programa já usa): "
             + ", ".join(ACOES[f] for f in falhas) if falhas else "")
 
+    def _cor_unica(self, hexa):
+        self.cfg["paleta"] = ""  # escolher uma cor sai do degradê
+        self._set("cor", hexa)
+
     def _escolher_cor(self):
         c = QColorDialog.getColor(QColor(self.cfg["cor"]), self, "Cor do rastro")
         if c.isValid():
-            self._set("cor", c.name())
+            self._cor_unica(c.name())
 
     def _recarregar_controles(self):
         for chave, (lab, fmt) in self.rotulos.items():

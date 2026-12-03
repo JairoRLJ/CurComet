@@ -24,6 +24,14 @@ pythonw curcomet.py
 
 `pythonw` em vez de `python` evita a janela preta de console atrás do programa.
 
+## O que mudou na versão 2.1.1
+
+- **Degradê** no rastro, com seis paletas prontas (Aurora, Pôr do sol, Oceano, Lavanda,
+  Brasa, Menta), na aba Rastro junto das cores e da cor de destaque do Windows.
+- Efeito de clique **Dinheiro**; **Festa** menor.
+- **Neon** agora é só o traço: a opção "Faíscas" saiu (o tema Faíscas faz o mesmo).
+- A lista de estilos de cursor mostra a prévia de cada um antes de escolher.
+
 ## O que mudou na versão 2.1
 
 - **Rastros temáticos:** neon, faíscas, fogo, bolhas, notas musicais, fumaça, spray e poeira.
