@@ -50,11 +50,11 @@ NeonTrail nem dos cursores dele. Mantenha assim.
   mesmo número e envie a tag. O workflow compila e anexa `CurComet.exe` a um Release.
   Commit sem tag não gera `.exe`.
 - Releases publicados: `v1.0.0` (Cometa.exe, versão 1), `v2.0.0` (com o defeito da
-  pausa, ver abaixo), `v2.0.1` (com o defeito do WhatsApp), `v2.1.0` (atual, 2026-12-03).
+  pausa, ver abaixo), `v2.0.1` (com o defeito do WhatsApp), `v2.1.0`, `v2.1.1` (atual, 2026-12-03).
 - Não existe `gh` instalado nesta máquina; o estado dos builds se lê pela API pública
   (`api.github.com/repos/JairoRLJ/CurComet/actions/runs`).
 
-## Estado atual (versão 2.1.1, ainda não publicada como release)
+## Estado atual (versão 2.1.1)
 
 Pedidos do Jairo em 2026-12-03, feitos no app e no protótipo:
 - **Neon é só o traço.** A caixa "Faíscas" (classe `Faisca`, partículas extras em
