@@ -11,11 +11,11 @@ jobs:
       fail-fast: false
       matrix:
         # Para macOS e Linux, acrescente a linha correspondente aqui.
-        # macos-latest  -> Cometa.app   |   ubuntu-latest -> binário ELF
+        # macos-latest  -> CurComet.app   |   ubuntu-latest -> binário ELF
         include:
           - os: windows-latest
-            nome: Cometa-windows-x64
-            artefato: dist/Cometa.exe
+            nome: CurComet-windows-x64
+            artefato: dist/CurComet.exe
 
     runs-on: ${{ matrix.os }}
     steps:
@@ -29,7 +29,9 @@ jobs:
         run: pip install -r requirements.txt pyinstaller==6.11.1
 
       - name: Compilar
-        run: pyinstaller --onefile --windowed --name Cometa cometa.py
+        run: >
+          pyinstaller --onefile --windowed --name CurComet
+          --icon curcomet.ico curcomet.py
 
       - name: Conferir que o binário saiu
         shell: bash

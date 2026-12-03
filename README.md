@@ -1,62 +1,75 @@
-# Cometa
+# CurComet
 
 Rastro luminoso que acompanha o cursor do mouse. Um arquivo Python, sem licença, sem ativação.
 
 ## Como ter o .exe
 
-Suba este diretório para um repositório no GitHub. Depois, em **Actions → build → Run workflow**.
-Quando terminar, o `.exe` está em **Artifacts**, como `Cometa-windows-x64`.
-
-Para gerar um download com link fixo, crie uma tag:
+**Actions → build → Run workflow.** Quando terminar, o `.exe` está em **Artifacts**,
+como `CurComet-windows-x64`. Para gerar um download com link fixo, crie uma tag:
 
 ```
-git tag v1.0.0 && git push --tags
+git tag v2.0.0 && git push --tags
 ```
 
 O workflow anexa o binário a um Release.
 
 ## Como rodar sem compilar nada
 
-Precisa de Python 3.10 ou mais novo instalado:
+Precisa de Python 3.10 ou mais novo:
 
 ```
 pip install PySide6
-pythonw cometa.py
+pythonw curcomet.py
 ```
 
 `pythonw` em vez de `python` evita a janela preta de console atrás do programa.
 
+## O que mudou da versão 1
+
+- **Rastro contínuo.** Antes cada trecho da cauda era desenhado sozinho e as luzes se
+  somavam onde os pontos se amontoavam — nas curvas e nas mudanças de sentido. Daí as
+  bolas claras. Agora a cauda é um contorno fechado único, preenchido de uma vez: onde
+  o rastro se cruza, o pixel é pintado uma só vez.
+- **Suavização.** Controle de 0 a 100 % que arredonda as quinas pelo algoritmo de
+  Chaikin. Em 0 fica como estava; no máximo, uma quina de 90° vira uma curva de 166°.
+- **Atalho global** de ligar/desligar, com a combinação editável na aba Atalhos.
+- **Iniciar junto com o Windows**, na aba Sistema.
+- **Sobre**, no rodapé da janela e no menu da bandeja.
+- **Quadros por segundo** ajustável: 30 /s gasta cerca de um terço do processador de
+  60 /s, em troca de um rastro menos fluido.
+- Bola da ponta, halo, reação à velocidade, pausar em tela cheia, cor de destaque do
+  Windows e perfis salvos.
+
 ## Duas coisas que vão acontecer na primeira execução do .exe
 
 **O Windows vai avisar que o programa é desconhecido.** O SmartScreen bloqueia qualquer
-executável sem assinatura digital, e assinar custa um certificado anual. Clique em
-*Mais informações → Executar assim mesmo*. Se quiser remover o aviso para outras pessoas,
-aí sim é preciso comprar um certificado de assinatura de código.
+executável sem assinatura digital. *Mais informações → Executar assim mesmo.*
 
-**O arquivo vai ter uns 70 MB e demorar alguns segundos para abrir.** O `--onefile` embute
-o Qt inteiro e descompacta numa pasta temporária a cada execução. Trocando para
-`--onedir` no workflow, o programa abre instantaneamente, mas vira uma pasta com muitos
-arquivos em vez de um só.
+**O arquivo tem uns 70 MB e demora alguns segundos para abrir.** O `--onefile` embute o
+Qt inteiro e descompacta numa pasta temporária a cada execução. Trocando para `--onedir`
+no workflow o programa abre na hora, mas vira uma pasta com muitos arquivos.
+
+## Licenças
+
+O CurComet usa o Qt por meio do **PySide6**, distribuído pelo Qt Project sob **LGPL v3**
+(e também sob licença comercial). Distribuir um `.exe` com o Qt embutido tem obrigações
+sob a LGPL. Antes de vender o programa, vale ler os termos na fonte:
+<https://www.qt.io/licensing> e <https://doc.qt.io/qtforpython/licenses.html>.
 
 ## Depois: macOS e Linux
 
-O workflow já está escrito como matriz. Para acrescentar as outras plataformas, some os
-itens na lista `include` do `build.yml`:
+O workflow já é uma matriz. Para acrescentar as outras plataformas, some os itens na
+lista `include` do `build.yml`:
 
 ```yaml
           - os: macos-latest
-            nome: Cometa-macos
-            artefato: dist/Cometa.app
+            nome: CurComet-macos
+            artefato: dist/CurComet.app
           - os: ubuntu-latest
-            nome: Cometa-linux
-            artefato: dist/Cometa
+            nome: CurComet-linux
+            artefato: dist/CurComet
 ```
 
-O código Python já é portátil, com uma ressalva: o trecho que torna a janela atravessável
-pelo clique (`_atravessar_no_windows`) só roda no Windows. No macOS e no Linux o Qt costuma
-resolver isso sozinho com `WindowTransparentForInput`, mas é o primeiro ponto a testar.
-
-## O que ficou de fora
-
-Iniciar junto com o Windows, atalho global de teclado e gestos. São acréscimos pequenos,
-nenhum deles necessário para o rastro funcionar.
+O código é portátil, com três trechos só de Windows: a janela atravessável pelo clique
+(`_atravessar_no_windows`), os atalhos globais (`RegisterHotKey`) e a inicialização
+automática (registro). Todos degradam sem quebrar o programa.
