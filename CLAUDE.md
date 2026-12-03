@@ -50,11 +50,36 @@ NeonTrail nem dos cursores dele. Mantenha assim.
   mesmo número e envie a tag. O workflow compila e anexa `CurComet.exe` a um Release.
   Commit sem tag não gera `.exe`.
 - Releases publicados: `v1.0.0` (Cometa.exe, versão 1), `v2.0.0` (com o defeito da
-  pausa, ver abaixo), `v2.0.1` (atual).
+  pausa, ver abaixo), `v2.0.1` (com o defeito do WhatsApp), `v2.1.0` (atual, 2026-12-03).
 - Não existe `gh` instalado nesta máquina; o estado dos builds se lê pela API pública
   (`api.github.com/repos/JairoRLJ/CurComet/actions/runs`).
 
-## Estado atual (versão 2.0.1)
+## Estado atual (versão 2.1.0)
+
+A 2.1.0 trouxe do protótipo para o app tudo **menos a apresentação** (decisão do Jairo
+em 2026-12-03: apresentação vira **outro projeto**; não a coloque no CurComet). Entraram:
+`TEMAS` + `Particula` (rastros temáticos), `EFEITOS` + `Explosao` (clique esquerdo),
+`ESTILOS_CURSOR` + `imagem_cursor()`/`aplicar_cursor()`/`restaurar_cursor()`,
+`PERFIS_FIXOS` (Trabalho e Apresentação, só com as chaves de rastro) e a aba Efeitos.
+"Destacar o clique" ficou de fora por estar na seção Apresentação do protótipo.
+
+Como foi feito e o que foi testado (cópia do código num venv, PySide6 6.12):
+- **Clique:** sem gancho de mouse. `botao_esquerdo_apertado()` lê
+  `GetAsyncKeyState(VK_LBUTTON)` a cada tique e dispara na borda solto→apertado; não
+  há risco de travar o mouse da máquina. Com o cursor parado o tique é de 50 ms, então
+  um clique de menos de 50 ms pode passar. Com botões trocados (canhoto) lê o botão
+  físico esquerdo. Testado com o botão **simulado**: um clique segurado dá uma
+  explosão; apertado-solto-apertado dá duas. **Clique real não testado.**
+- **Temas e efeitos:** os 8 temas e os 10 efeitos desenham pixels na janela, sem
+  exceção. **Ninguém olhou o resultado na tela nem mediu CPU** — fogo e spray soltam
+  100–160 partículas e devem custar mais que o neon.
+- **Cursor:** gera um `.cur` com PNG dentro em `%TEMP%\curcomet_cursor.cur`, do tamanho
+  de `SM_CXCURSOR`, e chama `SetSystemCursor(..., OCR_NORMAL)`. Só a seta normal; o
+  cursor de ocupado não muda. Ao sair (`aboutToQuit`) e **ao iniciar** chama
+  `SPI_SETCURSORS`, que recarrega o esquema do usuário — se o CurComet cair com o
+  cursor trocado, a próxima execução desfaz. Testado: o Windows aceitou a troca e a
+  restauração; o desenho dos 9 estilos foi conferido numa imagem. A aparência em tela
+  com 150–200 % de escala não foi conferida.
 
 Um arquivo, `curcomet.py`, com PySide6. Compila por GitHub Actions
 (`.github/workflows/build.yml`) e sai um `.exe` por PyInstaller `--onefile`.
@@ -260,19 +285,14 @@ Z zoom, L limpar, G gravar, F fundo, I intervalo, Ctrl+Z desfazer, Esc sair.
 
 Em ordem do que o Jairo pediu primeiro:
 
-1. **Efeitos de clique esquerdo.** Exige um gancho de mouse de baixo nível no Windows
-   (`SetWindowsHookEx` com `WH_MOUSE_LL`), porque a janela é atravessável pelo clique e
-   não recebe eventos. **Perigo real:** a função de retorno roda dentro do laço de
-   mensagens de todos os programas; se travar ou demorar, trava o mouse da máquina
-   inteira, e o Windows desinstala o gancho sem avisar. A função tem de só enfileirar o
-   evento e voltar na hora — nada de desenhar dentro dela. Teste com cuidado e tenha um
-   jeito de matar o processo.
-2. **Rastros temáticos.** Sistema de partículas por tema. Risco baixo, trabalho médio.
-   A rampa de cor do fogo e a silhueta de chama já estão prontas no protótipo.
-3. **Modo apresentação.** É uma segunda janela, com entrada própria (esta **recebe**
-   cliques, ao contrário do overlay), pilha de desfazer, entrada de texto e captura de
-   tela. É praticamente um segundo aplicativo. Não misture com o overlay do rastro.
-4. **Licenciamento.** Merchant of record + validação por servidor.
+Efeitos de clique, rastros temáticos e estilos de cursor já estão no app (2.1.0). Se um
+dia o polling do clique não bastar, a alternativa é o gancho `WH_MOUSE_LL`, com o
+perigo de travar o mouse da máquina se a função de retorno demorar.
+
+1. **Licenciamento.** Merchant of record + validação por servidor.
+
+O **modo apresentação** (holofote, zoom, anotações, intervalo, gravação) saiu deste
+projeto: vai ser outro. O protótipo continua com essa parte, como referência.
 
 ## Itens abertos de produto
 

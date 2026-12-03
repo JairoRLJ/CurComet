@@ -220,7 +220,7 @@ video{max-width:100%;border:1px solid var(--borda);border-radius:10px;margin-top
 var PADRAO = {
   cor:"#b4ff39", largura:5, comprimento:18, brilho:11, halo:100, ponta:10, bolaParado:true,
   permanencia:0.40, afunilar:85, seguir:0.45, suavizar:60, velocidade:true, velForca:60,
-  tema:"neon", explosao:"faiscas", cursor:"duotone",
+  tema:"neon", explosao:"faiscas", cursor:"sistema",
   anotacaoCor:"#ff3b47", canetaLargura:5,
   destaqueClique:true, holofoteModo:"escurecer", holofoteForca:70, holofoteRaio:150,
   zoomNivel:200, intervaloMin:5, pausarTelaCheia:true, corSistema:false,
@@ -228,7 +228,7 @@ var PADRAO = {
 };
 var PALETA=["#b4ff39","#3ad6ff","#ff4fd8","#ffb020","#8b5cff","#ff3b47","#ffffff"];
 var TAU=Math.PI*2;
-var VERSAO="2.0.2";  // versão do curcomet.py que este protótipo espelha
+var VERSAO="2.1.0";  // versão do curcomet.py que este protótipo espelha
 var cfg=Object.assign({},PADRAO);
 
 var PERFIS_FIXOS={
@@ -1092,8 +1092,8 @@ document.getElementById("restaurar").addEventListener("click",function(){
 document.getElementById("copiar").addEventListener("click",function(){
   var app=["cor","corSistema","largura","comprimento","brilho","halo","permanencia","afunilar",
     "seguir","suavizar","ponta","bolaParado","velocidade","velForca","faiscas","pausarTelaCheia",
-    "fps","ligado","iniciarComWindows","atalhos"];
-  var soPrototipo=["tema","explosao","cursor","anotacaoCor","canetaLargura","destaqueClique",
+    "tema","explosao","cursor","fps","ligado","iniciarComWindows","atalhos"];
+  var soPrototipo=["anotacaoCor","canetaLargura","destaqueClique",
     "holofoteModo","holofoteForca","holofoteRaio","zoomNivel","intervaloMin"];
   function py(k){
     var v=cfg[k];

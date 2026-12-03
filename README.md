@@ -24,6 +24,17 @@ pythonw curcomet.py
 
 `pythonw` em vez de `python` evita a janela preta de console atrás do programa.
 
+## O que mudou na versão 2.1
+
+- **Rastros temáticos:** neon, faíscas, fogo, bolhas, notas musicais, fumaça, spray e poeira.
+- **Efeitos do clique esquerdo:** faíscas, anel, estrela, poeira, fumaça, spray, risco de
+  faca, marca de tiro, relâmpago e festa.
+- **Estilos de cursor:** flat, contorno, duotone, relevo e neon, com e sem a perninha. O
+  CurComet troca a seta do Windows enquanto roda e devolve a sua ao sair.
+- **Perfis fixos** Trabalho e Apresentação.
+- Tudo isso na aba **Efeitos**. Corrigido: o rastro sumia ao clicar numa janela maximizada
+  num monitor sem barra de tarefas.
+
 ## O que mudou da versão 1
 
 - **Rastro contínuo.** Antes cada trecho da cauda era desenhado sozinho e as luzes se

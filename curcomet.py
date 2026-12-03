@@ -12,9 +12,9 @@ import time
 from collections import deque
 from pathlib import Path
 
-from PySide6.QtCore import (QAbstractNativeEventFilter, QPoint, QPointF, QRect,
+from PySide6.QtCore import (QAbstractNativeEventFilter, QPoint, QPointF, QRect, QRectF,
                             Qt, QTimer)
-from PySide6.QtGui import (QAction, QColor, QCursor, QGuiApplication, QIcon,
+from PySide6.QtGui import (QAction, QColor, QCursor, QGuiApplication, QIcon, QImage,
                            QKeySequence, QLinearGradient, QPainter, QPainterPath,
                            QPen, QPixmap, QPolygonF)
 from PySide6.QtWidgets import (QApplication, QCheckBox, QColorDialog, QComboBox,
@@ -24,7 +24,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QColorDialog, QComboBox,
                                QVBoxLayout, QWidget)
 
 APP = "CurComet"
-VERSAO = "2.0.1"
+VERSAO = "2.1.0"
 CONFIG = Path.home() / ".curcomet.json"
 
 PALETA = ["#b4ff39", "#3ad6ff", "#ff4fd8", "#ffb020", "#8b5cff", "#ff3b47", "#ffffff"]
@@ -46,6 +46,9 @@ PADRAO = {
     "velForca": 60,         # % de quanto reage
     "faiscas": True,
     "pausarTelaCheia": True,
+    "tema": "neon",         # rastro temático (TEMAS)
+    "explosao": "faiscas",  # efeito do clique esquerdo (EFEITOS)
+    "cursor": "sistema",    # estilo do cursor (ESTILOS_CURSOR); "sistema" não mexe no Windows
     "fps": 60,
     "ligado": True,
     "iniciarComWindows": False,
@@ -54,6 +57,15 @@ PADRAO = {
 }
 
 ACOES = {"ligar": "Ligar/desligar o rastro"}
+
+PERFIS_FIXOS = {
+    "Trabalho": {"largura": 3, "comprimento": 10, "brilho": 5, "halo": 40, "ponta": 5,
+                 "bolaParado": False, "permanencia": 0.25, "velocidade": True,
+                 "velForca": 40, "tema": "neon", "explosao": "nenhuma"},
+    "Apresentação": {"largura": 7, "comprimento": 26, "brilho": 16, "halo": 120, "ponta": 14,
+                     "bolaParado": True, "permanencia": 0.60, "velocidade": True,
+                     "velForca": 90, "tema": "faiscas", "explosao": "anel"},
+}
 
 
 # --------------------------------------------------------------------------
@@ -117,18 +129,19 @@ def tela_cheia_ativa():
             # fora: a própria camada do rastro, no topo e do tamanho da tela, o dispara.
             if estado.value in (3, 4):
                 return True
-        return janela_em_foco_cobre_monitor()
+        import ctypes
+        return janela_cobre_monitor(ctypes.windll.user32.GetForegroundWindow())
     except Exception:
         return False
 
 
-def janela_em_foco_cobre_monitor():
-    """Jogo sem borda, vídeo em F11: a janela em foco ocupa o monitor inteiro."""
+def janela_cobre_monitor(h):
+    """Jogo sem borda, vídeo em F11: a janela ocupa o monitor inteiro."""
     import ctypes
     import ctypes.wintypes as wt
     u = ctypes.windll.user32
-    h = u.GetForegroundWindow()
-    if not h:
+    # maximizada passa 8 px da borda e, num monitor sem barra de tarefas, cobre tudo
+    if not h or u.IsZoomed(h):
         return False
     classe = ctypes.create_unicode_buffer(64)
     u.GetClassNameW(h, classe, 64)
@@ -244,6 +257,324 @@ class Faisca:
 # camada do rastro
 # --------------------------------------------------------------------------
 
+# --------------------------------------------------------------------------
+# rastros temáticos e efeitos de clique — porte de prototipo/prototipo.html
+# --------------------------------------------------------------------------
+
+NOTAS = ["♪", "♫", "♩", "♬"]
+
+TEMAS = {
+    "neon": {"nome": "Neon", "traco": True},
+    "faiscas": {"nome": "Faíscas", "traco": True, "taxa": 14, "vida": (0.25, 0.6),
+                "vel": (30, 150), "g": 220, "r": (1, 2.8), "aditivo": True, "tinta": 0.5},
+    "fogo": {"nome": "Fogo", "traco": False, "taxa": 3, "vida": (0.3, 0.72), "vel": (6, 34),
+             "g": -260, "r": (3, 8), "aditivo": True, "rampa": True, "chama": True,
+             "viesY": -50, "arraste": 0.9, "tremor": 30},
+    "bolhas": {"nome": "Bolhas", "traco": False, "taxa": 7, "vida": (0.35, 0.8),
+               "vel": (12, 55), "g": -150, "r": (3, 7), "aditivo": True, "tinta": 0.25,
+               "viesY": -30},
+    "notas": {"nome": "Notas musicais", "traco": False, "taxa": 11, "vida": (0.9, 1.8),
+              "vel": (8, 36), "g": -55, "r": (11, 21), "aditivo": True, "glifo": True,
+              "tinta": 0.35, "viesY": -26, "arraste": 0.985, "tremor": 16},
+    "fumaca": {"nome": "Fumaça", "traco": False, "taxa": 10, "vida": (0.8, 1.8),
+               "vel": (8, 30), "g": -40, "r": (5, 12), "aditivo": False,
+               "fixa": (150, 158, 170), "cresce": True, "viesY": -20},
+    "spray": {"nome": "Spray", "traco": True, "taxa": 5, "vida": (0.3, 0.7), "vel": (40, 180),
+              "g": 160, "r": (0.6, 1.5), "aditivo": True, "tinta": 0.3},
+    "poeira": {"nome": "Poeira", "traco": True, "taxa": 18, "vida": (0.6, 1.5),
+               "vel": (10, 45), "g": 8, "r": (1, 2.6), "aditivo": True, "tinta": 0.4},
+}
+
+# rampa de brasa: branco-amarelo ao nascer, vermelho escuro ao morrer
+BRASA = [(0, (64, 12, 6)), (0.28, (206, 54, 14)), (0.58, (255, 158, 38)),
+         (0.82, (255, 214, 110)), (1, (255, 250, 222))]
+
+
+def fogo_cor(k):
+    for (ka, a), (kb, b) in zip(BRASA, BRASA[1:]):
+        if k <= kb or kb == 1:
+            f = max(0.0, min(1.0, (k - ka) / max(1e-4, kb - ka)))
+            return tuple(round(a[i] + (b[i] - a[i]) * f) for i in range(3))
+    return BRASA[-1][1]
+
+
+def rgba(c, a):
+    """(r, g, b) ou QColor com opacidade a, de 0 a 1."""
+    q = QColor(c) if isinstance(c, QColor) else QColor(*c)
+    q.setAlphaF(max(0.0, min(1.0, a)))
+    return q
+
+
+def bolinha(p, x, y, r, cor):
+    p.setPen(Qt.NoPen)
+    p.setBrush(cor)
+    p.drawEllipse(QPointF(x, y), max(0.0, r), max(0.0, r))
+
+
+def traco(p, x1, y1, x2, y2, w, cor):
+    p.setPen(QPen(cor, max(0.1, w), Qt.SolidLine, Qt.RoundCap))
+    p.drawLine(QPointF(x1, y1), QPointF(x2, y2))
+
+
+def chama(p, x, y, r, cor):
+    """Silhueta de chama: bico em cima, barriga embaixo."""
+    c = QPainterPath(QPointF(x, y - r * 1.75))
+    c.cubicTo(x + r * 0.95, y - r * 0.55, x + r * 0.85, y + r * 0.75, x, y + r)
+    c.cubicTo(x - r * 0.85, y + r * 0.75, x - r * 0.95, y - r * 0.55, x, y - r * 1.75)
+    p.fillPath(c, cor)
+
+
+class Particula:
+    """Partícula solta pelo rastro temático (os 'restos' do protótipo)."""
+
+    def __init__(self, x, y, tema):
+        t = TEMAS[tema]
+        a = random.uniform(0, math.tau)
+        v = random.uniform(*t["vel"])
+        self.x, self.y = x, y
+        self.vx, self.vy = math.cos(a) * v, math.sin(a) * v + t.get("viesY", 0)
+        self.r = random.uniform(*t["r"])
+        self.vida = self.total = random.uniform(*t["vida"])
+        self.t = t
+        self.nota = random.choice(NOTAS)
+        self.giro = (random.random() - 0.5) * 0.6
+
+    def passo(self, dt):
+        ar = self.t.get("arraste", 0.98)
+        if self.t.get("tremor"):
+            self.vx += (random.random() - 0.5) * self.t["tremor"] * dt * 60
+        self.x += self.vx * dt
+        self.y += self.vy * dt
+        self.vy += self.t["g"] * dt
+        self.vx *= ar
+        self.vy *= ar
+        self.vida -= dt
+        return self.vida > 0
+
+    def pintar(self, p, cor):
+        t, k = self.t, self.vida / self.total
+        aditivo = t.get("aditivo", True)
+        p.setCompositionMode(QPainter.CompositionMode_Plus if aditivo
+                             else QPainter.CompositionMode_SourceOver)
+        if t.get("rampa"):
+            base = fogo_cor(k)
+        elif t.get("fixa"):
+            base = t["fixa"]
+        else:
+            base = clarear(cor, t.get("tinta", 0))
+        alfa = k * 0.85 if aditivo else k * 0.4
+        if t.get("glifo"):
+            p.save()
+            p.translate(self.x, self.y)
+            p.rotate(math.degrees(self.giro * (1 - k) * 2))
+            f = p.font()
+            f.setFamilies(["Georgia", "Segoe UI Symbol"])
+            f.setPixelSize(max(1, round(self.r * (0.6 + 0.4 * k))))
+            p.setFont(f)
+            p.setPen(rgba(base, alfa))
+            p.drawText(QRect(-40, -40, 80, 80), Qt.AlignCenter, self.nota)
+            p.restore()
+        elif t.get("chama"):
+            chama(p, self.x, self.y, self.r * (0.45 + 0.55 * k), rgba(base, alfa * 0.9))
+            chama(p, self.x, self.y - self.r * 0.25, self.r * (0.25 + 0.3 * k),
+                  rgba(fogo_cor(min(1, k + 0.3)), alfa * 0.8))
+        else:
+            r = self.r * (1 + (1 - k) * 1.8) if t.get("cresce") else self.r * (0.35 + 0.65 * k)
+            bolinha(p, self.x, self.y, r, rgba(base, alfa))
+
+
+def jorro(n, vmin, vmax, g, rmin, rmax, vies=0.0):
+    parts = []
+    for _ in range(n):
+        a, v = random.uniform(0, math.tau), random.uniform(vmin, vmax)
+        parts.append({"x": 0.0, "y": 0.0, "vx": math.cos(a) * v, "vy": math.sin(a) * v + vies,
+                      "r": random.uniform(rmin, rmax), "g": g, "s": random.random()})
+    return parts
+
+
+CONFETE = ["#ff3b47", "#ffb020", "#b4ff39", "#3ad6ff", "#8b5cff", "#ff4fd8", "#ffffff"]
+
+
+def _tiro():
+    p = jorro(14, 70, 220, 280, 1.0, 2.4)
+    for _ in range(9):
+        p.append({"x": 0.0, "y": 0.0, "vx": 0.0, "vy": 0.0, "g": 0, "r": 0, "s": 0,
+                  "rachadura": True, "ang": random.uniform(0, math.tau),
+                  "comp": 11 + random.random() * 26, "larg": 0.7 + random.random() * 1.7})
+    return p
+
+
+def _raio():
+    """Três descargas: cada uma é uma poligonal quebrada, com galhos curtos."""
+    descargas = []
+    for _ in range(3):
+        ang, pts = random.uniform(0, math.tau), [(0.0, 0.0)]
+        n = 7 + random.randrange(4)
+        passo = (90 + random.random() * 70) / n
+        for _ in range(n):
+            ang += (random.random() - 0.5) * 0.9 * 0.5
+            x, y = pts[-1]
+            pts.append((x + math.cos(ang) * passo, y + math.sin(ang) * passo))
+        galhos = []
+        for _ in range(2):
+            o = pts[2 + random.randrange(len(pts) - 3)]
+            ga, gl = random.uniform(0, math.tau), 14 + random.random() * 26
+            galhos.append((o, (o[0] + math.cos(ga) * gl, o[1] + math.sin(ga) * gl)))
+        descargas.append((pts, galhos))
+    return [{"x": 0.0, "y": 0.0, "vx": 0.0, "vy": 0.0, "g": 0, "r": 0, "s": 0,
+             "descargas": descargas}]
+
+
+def _festa():
+    parts = []
+    for _ in range(54):
+        a, v = random.uniform(0, math.tau), 90 + random.random() * 280
+        parts.append({"x": 0.0, "y": 0.0, "vx": math.cos(a) * v, "vy": math.sin(a) * v - 120,
+                      "g": 420, "r": 3 + random.random() * 4, "s": random.random(),
+                      "confete": True, "cor": random.choice(CONFETE),
+                      "rot": random.uniform(0, math.tau), "vrot": (random.random() - 0.5) * 14,
+                      "prop": 1.4 + random.random() * 1.6, "fase": random.uniform(0, math.tau)})
+    return parts
+
+
+# Fumaça, marca de tiro e festa são foscos de propósito: matéria, não brilho.
+EFEITOS = {
+    "nenhuma": {"nome": "Sem efeito"},
+    "faiscas": {"nome": "Faíscas", "dur": 0.8, "aditivo": True, "arraste": 0.94,
+                "criar": lambda: jorro(28, 120, 380, 300, 1.2, 3.0)},
+    "anel": {"nome": "Anel", "dur": 0.55, "aditivo": True, "criar": lambda: []},
+    "estrela": {"nome": "Estrela", "dur": 0.5, "aditivo": True, "criar": lambda: []},
+    "poeira": {"nome": "Poeira", "dur": 1.5, "aditivo": True, "arraste": 0.96,
+               "criar": lambda: jorro(46, 18, 73, 12, 1.0, 3.0)},
+    "fumaca": {"nome": "Fumaça", "dur": 1.8, "aditivo": False, "arraste": 0.97,
+               "criar": lambda: jorro(18, 15, 55, -30, 6.0, 14.0, -35)},
+    "spray": {"nome": "Spray", "dur": 0.7, "aditivo": True, "arraste": 0.9,
+              "criar": lambda: jorro(80, 60, 320, 180, 0.6, 1.4)},
+    "faca": {"nome": "Risco de faca", "dur": 0.45, "aditivo": True, "criar": lambda: []},
+    "tiro": {"nome": "Marca de tiro", "dur": 1.4, "aditivo": False, "arraste": 0.88,
+             "criar": _tiro},
+    "raio": {"nome": "Relâmpago", "dur": 0.42, "aditivo": True, "criar": _raio},
+    "festa": {"nome": "Festa", "dur": 2.2, "aditivo": False, "arraste": 0.985,
+              "criar": _festa},
+}
+
+
+class Explosao:
+    """Efeito de um clique, centrado onde o botão foi apertado."""
+
+    def __init__(self, tipo, x, y):
+        self.tipo, self.d = tipo, EFEITOS[tipo]
+        self.x, self.y, self.t = x, y, 0.0
+        self.ang0 = random.uniform(0, math.tau)
+        self.part = self.d["criar"]()
+
+    def passo(self, dt):
+        self.t += dt
+        ar = self.d.get("arraste", 0.95)
+        for q in self.part:
+            if q.get("confete"):
+                q["fase"] += dt * 6
+                q["vx"] += math.sin(q["fase"]) * 26 * dt
+                q["rot"] += q["vrot"] * dt
+            q["x"] += q["vx"] * dt
+            q["y"] += q["vy"] * dt
+            q["vy"] += q["g"] * dt
+            q["vx"] *= ar
+            q["vy"] *= ar
+        return self.t < self.d["dur"]
+
+    def extremos(self):
+        """Pontos que a repintura tem de cobrir; 170 px cobre faca, raio e anel."""
+        yield self.x - 170, self.y - 170
+        yield self.x + 170, self.y + 170
+        for q in self.part:
+            yield self.x + q["x"], self.y + q["y"]
+
+    def pintar(self, p, base, nucleo):
+        k = 1 - self.t / self.d["dur"]
+        x, y, tipo = self.x, self.y, self.tipo
+        plus, over = QPainter.CompositionMode_Plus, QPainter.CompositionMode_SourceOver
+        p.setCompositionMode(plus if self.d["aditivo"] else over)
+        if tipo == "anel":
+            raio = 6 + (1 - k) * 90
+            p.setBrush(Qt.NoBrush)
+            for cor, a, w in ((base, k * 0.55, 7 * k), (nucleo, k * 0.7, 2.2 * k)):
+                p.setPen(QPen(rgba(cor, a), max(1, w)))
+                p.drawEllipse(QPointF(x, y), raio, raio)
+        elif tipo == "estrela":
+            dentro, fora = 5 + (1 - k) * 16, 10 + (1 - k) * 72
+            for i in range(8):
+                ang = self.ang0 + i / 8 * math.tau
+                cx, cy = math.cos(ang), math.sin(ang)
+                for cor, a, w in ((base, k * 0.5, 6 * k), (nucleo, k * 0.75, 2 * k)):
+                    traco(p, x + cx * dentro, y + cy * dentro, x + cx * fora, y + cy * fora,
+                          max(1, w), rgba(cor, a))
+        elif tipo == "faca":
+            for g in range(3):
+                ag, comp = self.ang0 + g * 0.58, (1 - k) * 150
+                dx, dy = math.cos(ag), math.sin(ag)
+                ox = x - dx * comp / 2 + (g - 1) * 9 * dy
+                oy = y - dy * comp / 2 - (g - 1) * 9 * dx
+                for cor, a, w in ((base, k * 0.5, 5 * k), (nucleo, k * 0.95, 1.6 * k)):
+                    traco(p, ox, oy, ox + dx * comp, oy + dy * comp, max(1, w), rgba(cor, a))
+        elif tipo == "raio":
+            fk = k ** 0.6
+            bolinha(p, x, y, 26 * fk, rgba((200, 225, 255), fk * 0.35))
+            for pts, galhos in self.part[0]["descargas"]:
+                for (x1, y1), (x2, y2) in zip(pts, pts[1:]):
+                    traco(p, x + x1, y + y1, x + x2, y + y2, 7 * fk, rgba((120, 170, 255), fk * 0.3))
+                    traco(p, x + x1, y + y1, x + x2, y + y2, 2.4 * fk,
+                          rgba((240, 248, 255), fk * 0.95))
+                for (x1, y1), (x2, y2) in galhos:
+                    traco(p, x + x1, y + y1, x + x2, y + y2, 1.6 * fk,
+                          rgba((225, 238, 255), fk * 0.7))
+        elif tipo == "festa":
+            p.setPen(Qt.NoPen)
+            for q in self.part:
+                p.save()
+                p.translate(x + q["x"], y + q["y"])
+                p.rotate(math.degrees(q["rot"]))
+                p.setOpacity(min(1.0, k * 1.6))
+                p.fillRect(QRectF(-q["r"] / 2, -q["r"] * q["prop"] / 2, q["r"], q["r"] * q["prop"]),
+                           QColor(q["cor"]))
+                p.restore()
+        elif tipo == "tiro":
+            if self.t < 0.14:
+                fl = 1 - self.t / 0.14
+                p.setCompositionMode(plus)
+                bolinha(p, x, y, 10 + 28 * (1 - fl), rgba((255, 236, 190), fl * 0.9))
+                p.setCompositionMode(over)
+            op = min(1.0, k * 1.4)
+            for q in self.part:
+                if q.get("rachadura"):
+                    cp = q["comp"] * min(1.0, self.t / 0.18)
+                    traco(p, x, y, x + math.cos(q["ang"]) * cp, y + math.sin(q["ang"]) * cp,
+                          q["larg"], rgba((26, 22, 20), op * 0.85))
+                else:
+                    bolinha(p, x + q["x"], y + q["y"], q["r"] * (0.4 + 0.6 * k),
+                            rgba((62, 54, 48), op * 0.6))
+            bolinha(p, x, y, 7.5, rgba((18, 15, 14), op * 0.95))
+            bolinha(p, x, y, 4.2, rgba((0, 0, 0), op))
+            p.setPen(QPen(rgba((120, 108, 98), op * 0.55), 1.6))
+            p.setBrush(Qt.NoBrush)
+            p.drawEllipse(QPointF(x, y), 9.5, 9.5)
+        else:
+            fosco = not self.d["aditivo"]
+            for q in self.part:
+                cor = (150, 158, 170) if tipo == "fumaca" else (nucleo if q["s"] > 0.5 else base)
+                r = q["r"] * (1 + (1 - k) * 1.8) if tipo == "fumaca" else q["r"] * (0.4 + 0.6 * k)
+                bolinha(p, x + q["x"], y + q["y"], r, rgba(cor, k * 0.42 if fosco else k * 0.85))
+
+
+def botao_esquerdo_apertado():
+    """Lê o botão na hora: a camada atravessável não recebe o clique."""
+    if sys.platform != "win32":
+        return False
+    import ctypes
+    # shortcut: VK_LBUTTON é o botão físico; com botões trocados (canhoto) seria o direito
+    return bool(ctypes.windll.user32.GetAsyncKeyState(0x01) & 0x8000)
+
+
 class Rastro(QWidget):
     """Camada transparente, sempre no topo e atravessável pelo clique."""
 
@@ -252,6 +583,9 @@ class Rastro(QWidget):
         self.cfg = cfg
         self.pontos = deque(maxlen=400)
         self.faiscas = []
+        self.restos = []          # partículas do rastro temático
+        self.explosoes = []       # efeitos de clique em andamento
+        self.apertado = False     # botão esquerdo no tique anterior
         self.cabeca = QPointF(*self._cursor())
         self.ultimo = None
         self.pintado = None       # região repintada no quadro anterior
@@ -325,12 +659,15 @@ class Rastro(QWidget):
 
     def _regiao(self):
         """Retângulo a repintar: só onde há cauda e faíscas, com folga para o brilho."""
-        xs = [q.x() for q, _ in self.pontos] + [s.x for s in self.faiscas]
+        extra = [(s.x, s.y) for s in self.restos]
+        for e in self.explosoes:
+            extra.extend(e.extremos())
+        xs = [q.x() for q, _ in self.pontos] + [s.x for s in self.faiscas] + [x for x, _ in extra]
         if not xs:
             return None
-        ys = [q.y() for q, _ in self.pontos] + [s.y for s in self.faiscas]
+        ys = [q.y() for q, _ in self.pontos] + [s.y for s in self.faiscas] + [y for _, y in extra]
         o = self.geometry().topLeft()
-        folga = self._folga()
+        folga = self._folga() + (40 if self.restos else 0)  # notas e fumaça crescem até ~40 px
         return QRect(int(min(xs) - o.x() - folga), int(min(ys) - o.y() - folga),
                      int(max(xs) - min(xs) + 2 * folga) + 1,
                      int(max(ys) - min(ys) + 2 * folga) + 1)
@@ -345,9 +682,11 @@ class Rastro(QWidget):
             self.update(alvo)
 
     def _limpar(self):
-        if self.pontos or self.faiscas:
+        if self.pontos or self.faiscas or self.restos or self.explosoes:
             self.pontos.clear()
             self.faiscas.clear()
+            self.restos.clear()
+            self.explosoes.clear()
             self._repintar()
 
     def tique(self):
@@ -364,10 +703,16 @@ class Rastro(QWidget):
             self.timer.setInterval(200)
             return
 
+        apertado = botao_esquerdo_apertado()
+        if apertado and not self.apertado and self.cfg["explosao"] in EFEITOS                 and self.cfg["explosao"] != "nenhuma":
+            self.explosoes.append(Explosao(self.cfg["explosao"], *self._cursor()))
+        self.apertado = apertado
+
         alvo = QPointF(*self._cursor())
         parado = (alvo - self.cabeca).manhattanLength() < 0.5
         # cauda já encolhida e cursor parado: nada muda, não repinta
-        if parado and not self.faiscas and len(self.pontos) <= 2:
+        if (parado and not self.faiscas and not self.restos and not self.explosoes
+                and len(self.pontos) <= 2):
             self.velocidade = 0.0
             self.timer.setInterval(50)
             if not self.cfg["bolaParado"]:
@@ -393,6 +738,12 @@ class Rastro(QWidget):
                         self.cabeca.x(), self.cabeca.y(),
                         math.cos(ang) * vel, math.sin(ang) * vel - 40,
                         random.uniform(0.25, 0.6)))
+        if self.ultimo is not None:
+            tema = self.cfg["tema"] if self.cfg["tema"] in TEMAS else "neon"
+            t = TEMAS[tema]
+            if t.get("taxa") and d > t["taxa"] / 8 and len(self.restos) <= 420:
+                for _ in range(min(4, max(1, int(d / t["taxa"])))):
+                    self.restos.append(Particula(self.cabeca.x(), self.cabeca.y(), tema))
         self.ultimo = QPointF(self.cabeca)
 
         self.pontos.append((QPointF(self.cabeca), agora))
@@ -404,6 +755,8 @@ class Rastro(QWidget):
             self.pontos.popleft()
 
         self.faiscas = [s for s in self.faiscas if s.passo(dt)]
+        self.restos = [s for s in self.restos if s.passo(dt)]
+        self.explosoes = [e for e in self.explosoes if e.passo(dt)]
         self._repintar()
 
     # -- desenho ----------------------------------------------------------
@@ -415,7 +768,7 @@ class Rastro(QWidget):
         return 1.0 + (float(self.cfg["velForca"]) / 100.0) * k
 
     def paintEvent(self, _):
-        if not self.pontos and not self.faiscas:
+        if not (self.pontos or self.faiscas or self.restos or self.explosoes):
             return
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing, True)
@@ -423,7 +776,7 @@ class Rastro(QWidget):
         cor = self.cor()
 
         pts = [q - orig for q, _ in self.pontos]
-        if len(pts) >= 2:
+        if len(pts) >= 2 and TEMAS.get(self.cfg["tema"], TEMAS["neon"])["traco"]:
             self._cauda(p, pts, cor)
         if self.cfg["ponta"] > 0 and pts:
             self._bola(p, pts[-1], cor)
@@ -437,6 +790,14 @@ class Rastro(QWidget):
             p.setBrush(c)
             r = 1.0 + 1.8 * k
             p.drawEllipse(QPointF(s.x - orig.x(), s.y - orig.y()), r, r)
+
+        if self.restos or self.explosoes:
+            p.translate(-orig)  # partículas e explosões guardam coordenadas de tela
+            for s in self.restos:
+                s.pintar(p, cor)
+            nucleo = clarear(cor, 0.75)
+            for e in self.explosoes:
+                e.pintar(p, cor, nucleo)
         p.end()
 
     def _cauda(self, p, pts, cor):
@@ -508,6 +869,121 @@ class Rastro(QWidget):
 # --------------------------------------------------------------------------
 # atalhos globais (Windows)
 # --------------------------------------------------------------------------
+
+# --------------------------------------------------------------------------
+# estilos de cursor — desenhos originais do protótipo, ponto quente no bico
+# --------------------------------------------------------------------------
+
+ESTILOS_CURSOR = {
+    "sistema": "Do Windows (não mexe)",
+    "flat": "Flat", "contorno": "Contorno", "duotone": "Duotone", "relevo": "Relevo",
+    "neon": "Neon",
+    "flat-s": "Flat sem perninha", "contorno-s": "Contorno sem perninha",
+    "duotone-s": "Duotone sem perninha", "relevo-s": "Relevo sem perninha",
+}
+SETA = [(5, 3), (5, 25), (11, 19.5), (14.8, 27.5), (18.6, 25.7), (14.9, 18), (23, 17.2)]
+RABO = [(5, 14.5), (5, 25), (11, 19.5)]
+SETA_S = [(5, 3), (5, 24.5), (10.8, 18.9), (22.5, 17.2)]
+RABO_S = [(5, 14), (5, 24.5), (10.8, 18.9)]
+OCR_NORMAL = 32512
+
+
+def imagem_cursor(chave, cor, lado):
+    """Seta de 32×32 unidades desenhada em lado×lado px."""
+    sp = chave.endswith("-s")
+    estilo = chave[:-2] if sp else chave
+    seta = QPolygonF([QPointF(*q) for q in (SETA_S if sp else SETA)])
+    rabo = QPolygonF([QPointF(*q) for q in (RABO_S if sp else RABO)])
+    escuro, claro, c = QColor("#1b1f27"), QColor("#f2f5fa"), QColor(cor)
+    img = QImage(lado, lado, QImage.Format_ARGB32_Premultiplied)
+    img.fill(Qt.transparent)
+    p = QPainter(img)
+    p.setRenderHint(QPainter.Antialiasing, True)
+    p.scale(lado / 32, lado / 32)
+    if sp or estilo == "relevo":
+        # sombra projetada: camadas deslocadas no lugar do feDropShadow do SVG
+        p.setPen(Qt.NoPen)
+        for dx, dy, a in ((1.0, 1.5, 0.22), (1.4, 2.0, 0.14), (0.6, 1.0, 0.18)):
+            p.setBrush(rgba((0, 0, 0), a))
+            p.drawPolygon(seta.translated(dx, dy))
+    junta = (Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
+    if estilo == "flat":
+        p.setPen(QPen(escuro, 1.2, *junta))
+        p.setBrush(c)
+        p.drawPolygon(seta)
+    elif estilo == "contorno":
+        p.setPen(QPen(c, 2, *junta))
+        p.setBrush(Qt.NoBrush)
+        p.drawPolygon(seta)
+    elif estilo == "duotone":
+        p.setPen(QPen(claro, 1.3, *junta))
+        p.setBrush(escuro)
+        p.drawPolygon(seta)
+        p.setPen(Qt.NoPen)
+        p.setBrush(c)
+        p.drawPolygon(rabo)
+    elif estilo == "relevo":
+        g = QLinearGradient(5, 3, 16, 27.5)
+        g.setColorAt(0, claro)
+        g.setColorAt(1, QColor("#9aa4b4"))
+        p.setPen(QPen(escuro, 1, *junta))
+        p.setBrush(g)
+        p.drawPolygon(seta)
+        g2 = QLinearGradient(5, 14.5, 11, 25)
+        g2.setColorAt(0, c)
+        g2.setColorAt(1, rgba(c, 0.45))
+        p.setPen(Qt.NoPen)
+        p.setBrush(g2)
+        p.drawPolygon(rabo)
+    else:  # neon: halo largo e fraco no lugar do feGaussianBlur
+        p.setBrush(Qt.NoBrush)
+        for w, a in ((6, 0.15), (4, 0.3), (2.2, 1.0)):
+            p.setPen(QPen(rgba(c, a), w, *junta))
+            p.drawPolygon(seta)
+        p.setPen(QPen(QColor("#ffffff"), 0.9, *junta))
+        p.drawPolygon(seta)
+    p.end()
+    return img
+
+
+def restaurar_cursor():
+    """Recarrega o esquema de cursores do usuário (desfaz qualquer SetSystemCursor)."""
+    if sys.platform == "win32":
+        import ctypes
+        ctypes.windll.user32.SystemParametersInfoW(0x0057, 0, None, 0)  # SPI_SETCURSORS
+
+
+def aplicar_cursor(chave, cor):
+    """Troca a seta do Windows pelo estilo escolhido. Devolve True se conseguiu."""
+    if sys.platform != "win32":
+        return False
+    if chave not in ESTILOS_CURSOR or chave == "sistema":
+        restaurar_cursor()
+        return True
+    try:
+        import ctypes
+        import struct
+        import tempfile
+        from PySide6.QtCore import QBuffer, QByteArray, QIODevice
+        u = ctypes.windll.user32
+        lado = max(32, min(256, u.GetSystemMetrics(13)))  # SM_CXCURSOR, já com a escala da tela
+        dados = QByteArray()
+        buf = QBuffer(dados)
+        buf.open(QIODevice.WriteOnly)
+        imagem_cursor(chave, cor, lado).save(buf, "PNG")
+        png = bytes(dados)
+        q = lado % 256  # no .cur, 256 se escreve 0
+        quente = round(5 * lado / 32), round(3 * lado / 32)
+        cur = struct.pack("<HHHBBBBHHII", 0, 2, 1, q, q, 0, 0, *quente, len(png), 22) + png
+        arq = Path(tempfile.gettempdir()) / "curcomet_cursor.cur"
+        arq.write_bytes(cur)
+        u.LoadCursorFromFileW.restype = ctypes.c_void_p
+        u.SetSystemCursor.argtypes = [ctypes.c_void_p, ctypes.c_uint]
+        h = u.LoadCursorFromFileW(str(arq))
+        return bool(h) and bool(u.SetSystemCursor(h, OCR_NORMAL))  # o Windows fica com h
+    except Exception:
+        return False
+
 
 MODS = {"ctrl": 0x0002, "alt": 0x0001, "shift": 0x0004, "meta": 0x0008}
 WM_HOTKEY = 0x0312
@@ -683,6 +1159,7 @@ class Ajustes(QWidget):
         v = QVBoxLayout(self)
         abas = QTabWidget()
         abas.addTab(self._aba_rastro(), "Rastro")
+        abas.addTab(self._aba_efeitos(), "Efeitos")
         abas.addTab(self._aba_atalhos(), "Atalhos")
         abas.addTab(self._aba_sistema(), "Sistema")
         v.addWidget(abas)
@@ -756,6 +1233,32 @@ class Ajustes(QWidget):
         v.addStretch(1)
         return w
 
+    def _aba_efeitos(self):
+        w = QWidget()
+        g = QGridLayout(w)
+        for r, (chave, rotulo, tabela) in enumerate((
+                ("tema", "Rastro temático", {k: v["nome"] for k, v in TEMAS.items()}),
+                ("explosao", "Efeito do clique esquerdo",
+                 {k: v["nome"] for k, v in EFEITOS.items()}),
+                ("cursor", "Estilo do cursor", ESTILOS_CURSOR))):
+            c = QComboBox()
+            for k, nome in tabela.items():
+                c.addItem(nome, k)
+            c.setCurrentIndex(max(0, c.findData(self.cfg[chave])))
+            c.currentIndexChanged.connect(lambda _, k=chave, c=c: self._set(k, c.currentData()))
+            self.controles[chave] = c
+            g.addWidget(QLabel(rotulo), r, 0)
+            g.addWidget(c, r, 1)
+        nota = QLabel("Neon é só o traço; os outros temas somam partículas. Fumaça, marca de "
+                      "tiro e festa são foscos de propósito. O estilo de cursor troca a seta "
+                      "do Windows enquanto o CurComet roda e segue a cor do rastro; ao sair, "
+                      "volta o seu.")
+        nota.setWordWrap(True)
+        nota.setStyleSheet("color:#888")
+        g.addWidget(nota, 3, 0, 1, 2)
+        g.setRowStretch(4, 1)
+        return w
+
     def _aba_sistema(self):
         w = QWidget()
         v = QVBoxLayout(w)
@@ -772,7 +1275,7 @@ class Ajustes(QWidget):
         v.addWidget(QLabel("<b>Perfis</b>"))
         linha = QHBoxLayout()
         self.combo = QComboBox()
-        self.combo.addItems(sorted(self.cfg["perfis"]))
+        self.combo.addItems(self._nomes_perfis())
         self.combo.setMinimumWidth(160)
         linha.addWidget(self.combo)
         usar = QPushButton("Usar")
@@ -856,6 +1359,8 @@ class Ajustes(QWidget):
             if isinstance(c, QSlider):
                 _, _, div, _, _ = ESCALAS[chave]
                 c.setValue(int(round(self.cfg[chave] * div)))
+            elif isinstance(c, QComboBox):
+                c.setCurrentIndex(max(0, c.findData(self.cfg[chave])))
             else:
                 c.setChecked(bool(self.cfg[chave]))
             c.blockSignals(False)
@@ -876,6 +1381,9 @@ class Ajustes(QWidget):
 
     # -- perfis -----------------------------------------------------------
 
+    def _nomes_perfis(self):
+        return list(PERFIS_FIXOS) + sorted(n for n in self.cfg["perfis"] if n not in PERFIS_FIXOS)
+
     def _salvar_perfil(self):
         nome, ok = QInputDialog.getText(self, "Salvar perfil", "Nome do perfil:")
         if not ok or not nome.strip():
@@ -885,12 +1393,12 @@ class Ajustes(QWidget):
                                     if k not in ("perfis", "atalhos")}
         salvar(self.cfg)
         self.combo.clear()
-        self.combo.addItems(sorted(self.cfg["perfis"]))
+        self.combo.addItems(self._nomes_perfis())
         self.combo.setCurrentText(nome)
 
     def _usar_perfil(self):
         nome = self.combo.currentText()
-        dados = self.cfg["perfis"].get(nome)
+        dados = self.cfg["perfis"].get(nome) or PERFIS_FIXOS.get(nome)
         if not dados:
             return
         self.cfg.update(dados)
@@ -900,10 +1408,13 @@ class Ajustes(QWidget):
 
     def _apagar_perfil(self):
         nome = self.combo.currentText()
+        if nome in PERFIS_FIXOS and nome not in self.cfg["perfis"]:
+            QMessageBox.information(self, APP, f"{nome} é um perfil fixo e não pode ser excluído.")
+            return
         if self.cfg["perfis"].pop(nome, None) is not None:
             salvar(self.cfg)
             self.combo.clear()
-            self.combo.addItems(sorted(self.cfg["perfis"]))
+            self.combo.addItems(self._nomes_perfis())
 
 
 # --------------------------------------------------------------------------
@@ -942,11 +1453,21 @@ def main():
     app.setWindowIcon(ic)
 
     rastro = Rastro(cfg)
+    restaurar_cursor()  # se uma execução anterior caiu com o cursor trocado, desfaz
+    app.aboutToQuit.connect(restaurar_cursor)
+    cursor_atual = [("sistema", None)]
 
     def aplicar():
         while len(rastro.pontos) > max(2, int(cfg["comprimento"])):
             rastro.pontos.popleft()
         rastro.timer.setInterval(rastro._intervalo())
+        # só regrava o cursor quando estilo ou cor mudam, não a cada movimento de controle
+        desejado = (cfg["cursor"], rastro.cor().name())
+        if desejado != cursor_atual[0]:
+            cursor_atual[0] = desejado
+            aplicar_cursor(*desejado)
+
+    aplicar()
 
     def alternar():
         cfg["ligado"] = not cfg["ligado"]
