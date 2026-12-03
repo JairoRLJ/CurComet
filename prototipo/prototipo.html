@@ -129,6 +129,7 @@ video{max-width:100%;border:1px solid var(--borda);border-radius:10px;margin-top
     </div>
 
     <div class="painel">
+      <label class="chk" style="margin:0 0 1rem"><input type="checkbox" id="ligado"> <b>Rastro ligado</b></label>
       <h3>Perfil</h3>
       <div class="chips" id="perfis"></div>
       <div class="acoes">
@@ -153,6 +154,7 @@ video{max-width:100%;border:1px solid var(--borda);border-radius:10px;margin-top
       <div class="linha"><label for="afunilar">Afunilamento</label><output id="o-afunilar"></output><input type="range" id="afunilar" min="0" max="98" step="1"></div>
       <div class="linha"><label for="seguir">Perseguição</label><output id="o-seguir"></output><input type="range" id="seguir" min="5" max="100" step="1"></div>
       <div class="linha"><label for="suavizar">Suavização</label><output id="o-suavizar"></output><input type="range" id="suavizar" min="0" max="100" step="1"></div>
+      <label class="chk"><input type="checkbox" id="faiscas"> Faíscas</label>
       <label class="chk"><input type="checkbox" id="velocidade"> Reagir à velocidade</label>
       <div class="linha"><label for="velForca">Força da reação</label><output id="o-velForca"></output><input type="range" id="velForca" min="0" max="150" step="5"></div>
 
@@ -167,11 +169,19 @@ video{max-width:100%;border:1px solid var(--borda);border-radius:10px;margin-top
       <div class="linha"><label for="holofoteRaio">Raio do holofote</label><output id="o-holofoteRaio"></output><input type="range" id="holofoteRaio" min="60" max="320" step="10"></div>
       <div class="linha"><label for="zoomNivel">Zoom</label><output id="o-zoomNivel"></output><input type="range" id="zoomNivel" min="100" max="400" step="10"></div>
       <div class="linha"><label for="intervaloMin">Intervalo</label><output id="o-intervaloMin"></output><input type="range" id="intervaloMin" min="1" max="30" step="1"></div>
+
+      <h3>Sistema</h3>
       <label class="chk"><input type="checkbox" id="pausarTelaCheia"> Pausar em tela cheia</label>
+      <label class="chk"><input type="checkbox" id="iniciarComWindows"> Iniciar junto com o Windows <span style="color:var(--muted)">(só no app)</span></label>
+      <div class="linha" style="margin-top:.7rem"><label for="fps">Quadros por segundo</label><output id="o-fps"></output><input type="range" id="fps" min="20" max="60" step="1"></div>
+      <div class="linha"><label>Ligar/desligar o rastro</label><span></span>
+        <button type="button" id="atalho-ligar" style="grid-column:1/-1;font-family:var(--mono);padding:.35rem .6rem;border-radius:8px;border:1px solid var(--borda);background:var(--bg);color:var(--fg);cursor:pointer"></button></div>
+      <p class="nota" id="aviso-atalho" style="font-size:.85rem;margin:0">No app o atalho vale com qualquer janela em foco; aqui, só com esta página em foco. Clique e aperte a combinação; Esc cancela, Backspace apaga.</p>
 
       <div class="acoes">
         <button class="primario" id="copiar">Copiar valores</button>
         <button id="restaurar">Padrão</button>
+        <button id="b-sobre">Sobre</button>
       </div>
     </div>
   </div>
@@ -187,12 +197,23 @@ video{max-width:100%;border:1px solid var(--borda);border-radius:10px;margin-top
   <h2>Estilos de cursor</h2>
   <p class="nota">Desenhos originais em 32×32, ponto quente no bico da seta. A cor acompanha a paleta do rastro.</p>
   <div class="estilos" id="estilos"></div>
+  <div class="acoes"><button id="escolher-cur">Escolher meu cursor (.cur)…</button></div>
+  <input type="file" id="arquivo-cur" accept=".cur,.ico" hidden>
+  <p class="nota">O arquivo fica só neste navegador e não vai para o repositório: pacotes de cursor costumam ser de uso pessoal. O seu está em <code>Painel de Controle → Mouse → Ponteiros</code>; o atual é <code>C:\WINDOWS\Cursors\MMXX\normal.cur</code>. Escolhido esse estilo, o quadro passa a usá-lo.</p>
 
   <h2>Gravação</h2>
   <p class="nota">O botão <b>Gravar</b> captura o canvas em WebM. O vídeo aparece aqui — clique com o botão direito para salvar, porque download direto não funciona dentro desta página.</p>
   <div id="saida-video"></div>
 
   <pre id="saida" hidden></pre>
+
+  <dialog id="sobre" style="border:1px solid var(--borda);border-radius:12px;background:var(--painel);color:var(--fg);max-width:420px">
+    <h3 style="margin:0 0 .2rem">CurComet <span id="versao"></span></h3>
+    <p style="margin:0;color:var(--muted)">Rastro luminoso que acompanha o cursor do mouse.</p>
+    <p>No app, os ajustes ficam em <code>~/.curcomet.json</code>.</p>
+    <p style="color:var(--muted);font-size:.85rem">Feito com Qt por meio do PySide6, distribuído pelo Qt Project sob a licença LGPL v3. Qt é marca da The Qt Company.</p>
+    <form method="dialog" style="text-align:right"><button style="font-family:var(--ff);font-weight:600;padding:.4rem 1rem;border-radius:100px;border:2px solid var(--azul);background:transparent;color:var(--azul);cursor:pointer">Fechar</button></form>
+  </dialog>
 </div>
 
 <script>
@@ -202,10 +223,12 @@ var PADRAO = {
   tema:"neon", explosao:"faiscas", cursor:"duotone",
   anotacaoCor:"#ff3b47", canetaLargura:5,
   destaqueClique:true, holofoteModo:"escurecer", holofoteForca:70, holofoteRaio:150,
-  zoomNivel:200, intervaloMin:5, pausarTelaCheia:true, corSistema:false
+  zoomNivel:200, intervaloMin:5, pausarTelaCheia:true, corSistema:false,
+  faiscas:true, fps:60, ligado:true, iniciarComWindows:false, atalhos:{ligar:"Ctrl+Alt+C"}
 };
 var PALETA=["#b4ff39","#3ad6ff","#ff4fd8","#ffb020","#8b5cff","#ff3b47","#ffffff"];
 var TAU=Math.PI*2;
+var VERSAO="2.0.2";  // versão do curcomet.py que este protótipo espelha
 var cfg=Object.assign({},PADRAO);
 
 var PERFIS_FIXOS={
@@ -418,18 +441,27 @@ function clarear(hex,f){
 function rgba(c,a){ return "rgba("+c[0]+","+c[1]+","+c[2]+","+a+")"; }
 
 /* ===================== laço ===================== */
-var anterior=performance.now();
+var anterior=performance.now(), faiscas=[];
 function quadro(agora){
-  var dt=Math.min(0.05,(agora-anterior)/1000); anterior=agora; var seg=agora/1000;
+  // mesmo intervalo do Rastro._intervalo(); o navegador só arredonda para os quadros da tela
+  if(agora-anterior<Math.max(8,Math.floor(1000/Math.max(20,cfg.fps)))-1){ requestAnimationFrame(quadro); return; }
+  var dt=Math.min(0.1,Math.max(0.001,(agora-anterior)/1000)); anterior=agora; var seg=agora/1000;
   if(pausado){ ctx.clearRect(0,0,tela.width,tela.height); requestAnimationFrame(quadro); return; }
+  if(!cfg.ligado){ pontos=[]; faiscas=[]; restos=[]; ultimo=null; }
 
-  if(alvo&&cabeca){
+  if(alvo&&cabeca&&cfg.ligado){
     var f=Math.max(0.05,Math.min(1,cfg.seguir));
     cabeca.x+=(alvo.x-cabeca.x)*f; cabeca.y+=(alvo.y-cabeca.y)*f;
     if(ultimo){
       var d=Math.hypot(cabeca.x-ultimo.x,cabeca.y-ultimo.y);
       velAtual+=(d/Math.max(dt,0.001)-velAtual)*0.25;  // igual a Rastro.tique
       emitirTema(d);
+      if(cfg.faiscas&&d>14&&faiscas.length<120){  // igual a Rastro.tique
+        for(var q=0;q<Math.min(3,Math.floor(d/14));q++){
+          var an=Math.random()*TAU,ve=30+Math.random()*120,vi=0.25+Math.random()*0.35;
+          faiscas.push({x:cabeca.x,y:cabeca.y,vx:Math.cos(an)*ve,vy:Math.sin(an)*ve-40,vida:vi,total:vi});
+        }
+      }
     }
     ultimo={x:cabeca.x,y:cabeca.y};
     pontos.push({x:cabeca.x,y:cabeca.y,t:seg});
@@ -453,6 +485,8 @@ function quadro(agora){
     return e.t<e.dur;
   });
   cliques=cliques.filter(function(c){ c.t+=dt; return c.t<0.6; });
+  faiscas=faiscas.filter(function(s){  // Faisca.passo
+    s.x+=s.vx*dt; s.y+=s.vy*dt; s.vy+=220*dt; s.vx*=0.98; s.vida-=dt; return s.vida>0; });
 
   if(intervaloFim){
     var falta=Math.max(0,intervaloFim-Date.now());
@@ -503,6 +537,10 @@ function desenhar(seg){
   if(cfg.ponta>0&&n&&(cfg.bolaParado||velAtual>=20)) bolaPonta(pontos[n-1],base,halo);
 
   pintarRestos();
+  ctx.globalCompositeOperation="lighter";
+  var cf=clarear(cfg.cor,0.5);
+  for(var fi=0;fi<faiscas.length;fi++){ var fk=faiscas[fi].vida/faiscas[fi].total;
+    bola(faiscas[fi].x,faiscas[fi].y,1+1.8*fk,rgba(cf,fk*0.9)); }
   for(var x=0;x<explosoes.length;x++) pintarExplosao(explosoes[x],base,nucleo);
 
   ctx.globalCompositeOperation="lighter";
@@ -784,8 +822,17 @@ var ESTILOS={
   "flat-s":{nome:"Flat sem perninha",desc:"cor cheia, com sombra",base:"flat",sp:true},
   "contorno-s":{nome:"Contorno sem perninha",desc:"só traço, com sombra",base:"contorno",sp:true},
   "duotone-s":{nome:"Duotone sem perninha",desc:"realce no rabo, com sombra",base:"duotone",sp:true},
-  "relevo-s":{nome:"Relevo sem perninha",desc:"degradê e sombra projetada",base:"relevo",sp:true}
+  "relevo-s":{nome:"Relevo sem perninha",desc:"degradê e sombra projetada",base:"relevo",sp:true},
+  sistema:{nome:"Meu cursor do Windows",desc:"o .cur que você escolher, guardado só neste navegador"}
 };
+var cursorMemoria="";  // quando o navegador bloqueia o localStorage (ex.: página aberta como data:)
+function cursorProprio(){ try{ return localStorage.getItem("curcomet.cursorProprio")||cursorMemoria; }catch(e){ return cursorMemoria; } }
+function guardarCursor(url){ cursorMemoria=url; try{ localStorage.setItem("curcomet.cursorProprio",url); }catch(e){} }
+function aplicarCursor(){
+  var u=cursorProprio();
+  // o .cur já traz o ponto quente; o navegador o lê sozinho
+  tela.style.cursor=(cfg.cursor==="sistema"&&u)?'url("'+u+'"), crosshair':"";
+}
 function cursorSvg(chave,papel,cor,id){
   var info=ESTILOS[chave]||{},estilo=info.base||chave,sp=!!info.sp;
   var SV=sp?SETA_S:SETA, RB=sp?RABO_S:RABO;
@@ -825,12 +872,27 @@ function montarEstilos(){
     var e=ESTILOS[ch],id=(i++)+"-"+ch,b=document.createElement("button");
     b.className="estilo"; b.type="button";
     b.setAttribute("aria-pressed",cfg.cursor===ch?"true":"false");
-    b.innerHTML='<div class="amostras">'+cursorSvg(ch,"seta",cfg.cor,id+"s")+cursorSvg(ch,"ocupado",cfg.cor,id+"o")+
-      '</div><b>'+e.nome+'</b><span>'+e.desc+'</span>';
+    var amostra=ch!=="sistema"?cursorSvg(ch,"seta",cfg.cor,id+"s")+cursorSvg(ch,"ocupado",cfg.cor,id+"o"):
+      (cursorProprio()?'<img src="'+cursorProprio()+'" width="54" height="54" alt="">':
+       '<span style="color:#7d8798;font-size:.85rem;margin:0">nenhum arquivo escolhido</span>');
+    b.innerHTML='<div class="amostras">'+amostra+'</div><b>'+e.nome+'</b><span>'+e.desc+'</span>';
     b.addEventListener("click",function(){ cfg.cursor=ch; montarEstilos(); });
     caixaEstilos.appendChild(b);
   });
+  aplicarCursor();
 }
+document.getElementById("escolher-cur").addEventListener("click",function(){ document.getElementById("arquivo-cur").click(); });
+document.getElementById("arquivo-cur").addEventListener("change",function(){
+  var f=this.files[0]; if(!f) return;
+  var leitor=new FileReader();
+  leitor.onload=function(){
+    // o Windows não informa tipo para .cur; sem image/x-icon o navegador não o desenha
+    var url=leitor.result.replace(/^data:[^;,]*;/,"data:image/x-icon;");
+    guardarCursor(url);
+    cfg.cursor="sistema"; montarEstilos();
+  };
+  leitor.readAsDataURL(f);
+});
 
 /* ===================== controles ===================== */
 function paleta(caixa,chave){
@@ -884,7 +946,7 @@ var sep=document.createElement("div"); sep.className="sep"; barra.appendChild(se
 });
 document.getElementById("b-desfazer").addEventListener("click",function(){ marcas.pop(); });
 document.getElementById("b-limpar").addEventListener("click",function(){
-  marcas=[]; desenhando=null; restos=[]; explosoes=[]; cliques=[]; passoN=1;
+  marcas=[]; desenhando=null; restos=[]; faiscas=[]; explosoes=[]; cliques=[]; passoN=1;
 });
 document.getElementById("b-zoom").addEventListener("click",function(){
   if(zoom!==1){ zoom=1; zoomCentro=null; }
@@ -906,8 +968,9 @@ var campos={
   canetaLargura:{d:1,f:function(v){return v+" px";}},
   holofoteForca:{d:1,f:function(v){return v===0?"desligado":v+" %";}},
   holofoteRaio:{d:1,f:function(v){return v+" px";}},
-  zoomNivel:{d:100,f:function(v){return v.toFixed(1)+"×";}},
-  intervaloMin:{d:1,f:function(v){return v+" min";}}
+  zoomNivel:{d:1,f:function(v){return (v/100).toFixed(1)+"×";}},  // guardado em %, como o PADRAO
+  intervaloMin:{d:1,f:function(v){return v+" min";}},
+  fps:{d:1,f:function(v){return v+" /s";}}
 };
 Object.keys(campos).forEach(function(k){
   var el=document.getElementById(k);
@@ -917,7 +980,7 @@ Object.keys(campos).forEach(function(k){
     sincronizar();
   });
 });
-["bolaParado","velocidade","destaqueClique","pausarTelaCheia"].forEach(function(k){
+["bolaParado","velocidade","destaqueClique","pausarTelaCheia","faiscas","ligado","iniciarComWindows"].forEach(function(k){
   document.getElementById(k).addEventListener("change",function(e){ cfg[k]=e.target.checked; });
 });
 document.getElementById("corSistema").addEventListener("change",function(e){
@@ -959,6 +1022,9 @@ document.getElementById("apagar-perfil").addEventListener("click",function(){
   delete p[nome]; gravarPerfis(p); montarPerfis();
 });
 
+document.getElementById("versao").textContent=VERSAO;
+document.getElementById("b-sobre").addEventListener("click",function(){ document.getElementById("sobre").showModal(); });
+
 /* botões do palco */
 document.getElementById("b-fundo").addEventListener("click",function(){
   palco.classList.toggle("claro");
@@ -999,7 +1065,7 @@ function sincronizar(){
     el.value=Math.round(cfg[k]*campos[k].d);
     document.getElementById("o-"+k).textContent=campos[k].f(cfg[k]);
   });
-  ["bolaParado","velocidade","destaqueClique","pausarTelaCheia","corSistema"].forEach(function(k){
+  ["bolaParado","velocidade","destaqueClique","pausarTelaCheia","corSistema","faiscas","ligado","iniciarComWindows"].forEach(function(k){
     document.getElementById(k).checked=!!cfg[k];
   });
   seletorAnot.value=cfg.anotacaoCor;
@@ -1016,25 +1082,29 @@ function sincronizar(){
     b.setAttribute("aria-pressed",b.dataset.valor===cfg.holofoteModo?"true":"false"); });
   Array.prototype.forEach.call(barra.children,function(b){
     if(b.dataset.ferramenta) b.setAttribute("aria-pressed",b.dataset.ferramenta===ferramenta?"true":"false"); });
+  if(!capturando) document.getElementById("atalho-ligar").textContent=cfg.atalhos.ligar||"— nenhum —";
   montarEstilos();
 }
 
 document.getElementById("restaurar").addEventListener("click",function(){
-  cfg=Object.assign({},PADRAO); seletor.value=cfg.cor; restos=[]; sincronizar();
+  cfg=Object.assign({},PADRAO,{atalhos:cfg.atalhos}); seletor.value=cfg.cor; restos=[]; sincronizar();
 });
 document.getElementById("copiar").addEventListener("click",function(){
-  var ordem=["cor","largura","comprimento","brilho","halo","ponta","bolaParado","permanencia",
-    "afunilar","seguir","suavizar","velocidade","velForca","tema","explosao","cursor","anotacaoCor",
-    "canetaLargura","destaqueClique","holofoteModo","holofoteForca","holofoteRaio",
-    "zoomNivel","intervaloMin","pausarTelaCheia"];
-  var linhas=ordem.map(function(k){
+  var app=["cor","corSistema","largura","comprimento","brilho","halo","permanencia","afunilar",
+    "seguir","suavizar","ponta","bolaParado","velocidade","velForca","faiscas","pausarTelaCheia",
+    "fps","ligado","iniciarComWindows","atalhos"];
+  var soPrototipo=["tema","explosao","cursor","anotacaoCor","canetaLargura","destaqueClique",
+    "holofoteModo","holofoteForca","holofoteRaio","zoomNivel","intervaloMin"];
+  function py(k){
     var v=cfg[k];
     if(typeof v==="boolean") v=v?"True":"False";
-    else if(typeof v==="string") v='"'+v+'"';
-    else if(k==="permanencia"||k==="seguir"||k==="zoomNivel") v=Number(v).toFixed(2);
+    else if(typeof v==="string") v=JSON.stringify(v);
+    else if(v&&typeof v==="object") v=JSON.stringify(v).replace(/":/g,'": ');
+    else if(k==="permanencia"||k==="seguir") v=Number(v).toFixed(2);
     return '    "'+k+'": '+v+',';
-  });
-  var txt="PADRAO = {\n"+linhas.join("\n")+'\n    "ligado": True,\n}';
+  }
+  var txt="PADRAO = {\n"+app.map(py).join("\n")+'\n    "perfis": {},'+
+    "\n    # ainda só no protótipo:\n"+soPrototipo.map(py).join("\n")+"\n}";
   var saida=document.getElementById("saida"); saida.textContent=txt; saida.hidden=false;
   var btn=this;
   function pronto(m){ btn.textContent=m; setTimeout(function(){ btn.textContent="Copiar valores"; },1800); }
@@ -1044,8 +1114,33 @@ document.getElementById("copiar").addEventListener("click",function(){
 });
 
 /* atalhos */
-var perfilAtual=null;
+var perfilAtual=null, capturando=false;
+/* mesmo texto que o QKeySequence do app gera e que partir_atalho() entende */
+function comboDe(e){
+  var tecla=/^Key[A-Z]$/.test(e.code)?e.code.slice(3):/^Digit\d$/.test(e.code)?e.code.slice(5):
+            /^F([1-9]|1\d|2[0-4])$/.test(e.key)?e.key:"";
+  if(!tecla) return "";
+  return (e.ctrlKey?"Ctrl+":"")+(e.altKey?"Alt+":"")+(e.shiftKey?"Shift+":"")+(e.metaKey?"Meta+":"")+tecla;
+}
+function alternarRastro(){ cfg.ligado=!cfg.ligado; sincronizar(); }
+document.getElementById("atalho-ligar").addEventListener("click",function(){
+  capturando=true; this.textContent="aperte a combinação…";
+});
 document.addEventListener("keydown",function(e){
+  var botao=document.getElementById("atalho-ligar");
+  if(capturando){
+    e.preventDefault();
+    if(["Control","Shift","Alt","Meta"].indexOf(e.key)>=0) return;
+    if(e.key==="Escape"){ capturando=false; sincronizar(); return; }
+    if(e.key==="Backspace"){ capturando=false; cfg.atalhos={ligar:""}; sincronizar(); return; }
+    var c=comboDe(e);
+    if(!c||!(e.ctrlKey||e.altKey||e.metaKey)){
+      botao.textContent=c?"precisa de Ctrl, Alt ou Win":"use letra, número ou F1–F24";
+      setTimeout(function(){ capturando=false; sincronizar(); },1200); return;
+    }
+    capturando=false; cfg.atalhos={ligar:c}; sincronizar(); return;
+  }
+  if(cfg.atalhos.ligar&&comboDe(e)===cfg.atalhos.ligar){ e.preventDefault(); alternarRastro(); return; }
   var t=e.target,tag=t&&t.tagName;
   if(tag==="INPUT"||tag==="SELECT"||tag==="TEXTAREA"||(t&&t.isContentEditable)) return;
   if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="z"){ e.preventDefault(); marcas.pop(); return; }

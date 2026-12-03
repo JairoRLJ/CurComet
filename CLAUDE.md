@@ -7,7 +7,7 @@ o código inteiro é nomeado e comentado em português.
 
 ## Quem é o autor e como ele quer trabalhar
 
-Pedro é desenvolvedor Java (web, Spring/JPA). Não é desenvolvedor de desktop nem de
+O autor é **Jairo Jr**. É desenvolvedor Java (web, Spring/JPA). Não é desenvolvedor de desktop nem de
 Python, e **isso é uma restrição de projeto, não um detalhe**: qualquer solução que
 ele não consiga depurar sozinho é uma solução que o deixa dependente. Pese isso ao
 propor arquitetura.
@@ -34,7 +34,7 @@ Convenções de código deste projeto:
 ## O que é o produto
 
 Um rastro luminoso que acompanha o cursor do mouse no Windows. Utilitário sempre
-ligado, com janela de ajustes e ícone na bandeja. Pedro pretende **vender**, num
+ligado, com janela de ajustes e ícone na bandeja. Jairo pretende **vender**, num
 modelo gratuito com funções básicas e licença vitalícia que libera o resto.
 
 Foi inspirado num programa comercial chamado NeonTrail, que ele chegou a enviar. O
@@ -59,7 +59,7 @@ NeonTrail nem dos cursores dele. Mantenha assim.
 Um arquivo, `curcomet.py`, com PySide6. Compila por GitHub Actions
 (`.github/workflows/build.yml`) e sai um `.exe` por PyInstaller `--onefile`.
 
-**Funciona e foi executado pelo Pedro no Windows:** o rastro, a janela de ajustes, o
+**Funciona e foi executado pelo Jairo no Windows:** o rastro, a janela de ajustes, o
 ícone na bandeja, a configuração salva em `~/.curcomet.json`, o `.exe` do GitHub.
 O `.exe` da 2.0.1 foi baixado e o rastro apareceu (confirmado pelo usuário em
 2026-12-03).
@@ -111,7 +111,17 @@ e, fora isso, verifica se a **janela em foco** cobre o monitor dela
 `WorkerW`). Teste feito com uma cópia: a camada sozinha não pausa; uma janela em
 `showFullScreen()` pausa. **Nunca use QUNS_BUSY para isso.**
 
-### Desempenho — medido no Windows do Pedro, 16 núcleos
+**Segundo defeito, da 2.0.1, corrigido na 2.0.2 (testado):** clicar no WhatsApp sumia
+com o rastro até clicar em outra janela. O WhatsApp estava **maximizado** no monitor
+vertical, que não tem barra de tarefas (área de trabalho = monitor inteiro). Janela
+maximizada no Windows passa 8 px de cada borda (`GetWindowRect` deu -1088..8 num
+monitor -1080..0), então "cobre o monitor" dava verdadeiro. Agora
+`janela_cobre_monitor(h)` devolve falso para janela maximizada (`IsZoomed`). Teste com
+o WhatsApp real: a 2.0.1 pausaria, a 2.0.2 não; uma janela em `showFullScreen()` ainda
+pausa. Este PC tem dois monitores: 3840×2160 (principal) e 1080×1920 vertical à
+esquerda, sem barra de tarefas.
+
+### Desempenho — medido no Windows do Jairo, 16 núcleos
 
 **Estes números são da versão 1**, que desenhava a cauda segmento por segmento. A 2.0
 troca o desenho pela `fita()` e **ninguém mediu a 2.0 ainda**. A parte fixa do Qt e a
@@ -143,7 +153,7 @@ quase um terço — já existe controle na aba Sistema); brilho mais fraco ou de
 é rasterização em CPU de uma janela transparente que cobre todos os monitores.
 Reescrever em outra linguagem só ajuda se também mudar para desenho por GPU — e o Qt
 sabe fazer isso. Isso **enfraquece bastante o argumento a favor do Rust**, que estava
-em discussão. Converse com o Pedro antes de qualquer reescrita; não comece uma por
+em discussão. Converse com o Jairo antes de qualquer reescrita; não comece uma por
 conta própria.
 
 ### Distribuição
@@ -169,7 +179,7 @@ conta própria.
 
 O PySide6 é distribuído pelo Qt Project sob **LGPL v3** e, alternativamente, sob
 licença comercial. Embutir o Qt dentro de um `.exe` para distribuir tem obrigações sob
-essa licença. **Não dê conselho jurídico ao Pedro** — nem você nem o Claude anterior
+essa licença. **Não dê conselho jurídico ao Jairo** — nem você nem o Claude anterior
 são advogados. Aponte para a fonte: <https://www.qt.io/licensing> e
 <https://doc.qt.io/qtforpython/licenses.html>. Os links já estão no README e na janela
 Sobre.
@@ -184,7 +194,7 @@ Uma página HTML autocontida, sem dependências, que é **a especificação viva
 e a bancada de ajuste**. Abra no navegador. Tudo que o CurComet faz ou vai fazer foi
 desenhado e aprovado ali primeiro.
 
-**Use o protótipo como ferramenta de trabalho com o Pedro:** é mais rápido mexer num
+**Use o protótipo como ferramenta de trabalho com o Jairo:** é mais rápido mexer num
 valor nele e ele ver o resultado na hora do que compilar o app. Quando ele aprovar um
 efeito no protótipo, aí sim porte para o Qt.
 
@@ -204,14 +214,31 @@ velocidade, como no app. A versão antiga, segmento por segmento, está no hist�
 git. **Ao mudar o desenho num dos dois, mude no outro**, senão o protótipo deixa de ser
 a especificação.
 
-O que continua diferente: quadros por segundo (o navegador usa o
-`requestAnimationFrame`, sem o controle de FPS), faíscas (no protótipo vêm do tema
-"Faíscas") e "Copiar valores" ainda não exporta todas as chaves novas do `PADRAO` do
-app (`halo`, `ponta`, `velForca`… exporta; `fps`, `corSistema`, `atalhos` não).
+Desde a mesma data o protótipo também tem tudo o que a 2.0.x tem: Rastro ligado,
+Faíscas (com a física de `Faisca`), Quadros por segundo (mesmo intervalo de
+`Rastro._intervalo()`; o navegador arredonda para os quadros da tela — 45/s vira 30/s,
+como o app no Windows, que mediu 32/s), atalho de ligar/desligar com captura igual à do
+`BotaoAtalho` (aqui só vale com a página em foco), Iniciar com o Windows (só o
+controle), Sobre e Restaurar padrão mantendo o atalho. **"Copiar valores"** gera o
+`PADRAO` com as chaves do app na ordem do app, inclusive `fps`, `corSistema`,
+`atalhos` e `perfis`, e depois as que ainda só existem no protótipo, sob um comentário.
+
+**Cursor próprio:** o estilo "Meu cursor do Windows" usa um `.cur` que o usuário
+escolhe; fica no `localStorage` (ou só na memória, se o navegador bloquear) e vira o
+cursor do quadro. O cursor que o usuário usa hoje é o esquema **MMXXv2, da raylark.com**
+(`C:\WINDOWS\Cursors\MMXX\`), cujo README diz uso pessoal e proíbe redistribuir.
+**Não copie esse desenho para o repositório nem para o app.** No app, o equivalente
+seria ler o `.cur` instalado em tempo de execução (`HKCU\Control Panel\Cursors`,
+valor `Arrow`).
+
+Corrigido junto: o Zoom do protótipo guardava `zoomNivel` em escalas diferentes no
+`PADRAO` (200) e no controle (2,0), e o botão Zoom dividia de novo por 100.
 
 Para abrir aqui: o painel de navegador do app abre
 `file:///G:/Claude/youneedtoseethisaicreation/CurComet/prototipo/prototipo.html`.
 Testado assim: rastro neon, tema fogo e halo no máximo desenham, sem erro no console.
+No painel a página abre como `data:` e o `localStorage` fica bloqueado: perfis salvos
+e cursor próprio só duram até recarregar. Abrindo o arquivo no Chrome/Edge, persistem.
 
 O que o protótipo tem e o app **não** tem:
 
@@ -231,7 +258,7 @@ Z zoom, L limpar, G gravar, F fundo, I intervalo, Ctrl+Z desfazer, Esc sair.
 
 ## O que falta construir, e a armadilha de cada parte
 
-Em ordem do que o Pedro pediu primeiro:
+Em ordem do que o Jairo pediu primeiro:
 
 1. **Efeitos de clique esquerdo.** Exige um gancho de mouse de baixo nível no Windows
    (`SetWindowsHookEx` com `WH_MOUSE_LL`), porque a janela é atravessável pelo clique e
