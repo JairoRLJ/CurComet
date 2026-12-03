@@ -1,0 +1,257 @@
+# CurComet — contexto do projeto
+
+Este arquivo é a memória do projeto. Foi escrito por um Claude que trabalhou no
+CurComet em outra conta e não tem como passar a conversa adiante. Leia inteiro antes
+de mexer em qualquer coisa. Está em português porque o autor do projeto é brasileiro e
+o código inteiro é nomeado e comentado em português.
+
+## Quem é o autor e como ele quer trabalhar
+
+Pedro é desenvolvedor Java (web, Spring/JPA). Não é desenvolvedor de desktop nem de
+Python, e **isso é uma restrição de projeto, não um detalhe**: qualquer solução que
+ele não consiga depurar sozinho é uma solução que o deixa dependente. Pese isso ao
+propor arquitetura.
+
+Duas instruções permanentes dele, que valem mais que qualquer outra preferência:
+
+1. **Revise criticamente a resposta antes de enviar.** Só devem sair informações reais
+   e embasadas em dados e fatos.
+2. **Em caso de dúvida ou falta de embasamento sólido, diga que não sabe.** Nunca
+   invente nem suponha.
+
+Ele cobra isso. A conversa anterior teve correções públicas quando uma inferência foi
+apresentada como fato verificado. Separe sempre "eu testei" de "eu acho".
+
+Convenções de código deste projeto:
+
+- Nomes de variáveis, funções e comentários em **português**.
+- Comentário só para o *porquê* que o código não mostra, em uma linha.
+- **Sem dependências novas.** Tudo até aqui foi feito com `ctypes` e a biblioteca
+  padrão. `winreg`, `ctypes` e o Qt que já está lá resolvem o que falta.
+- A menor mudança que resolve o problema inteiro. Nada de abstração, opção ou
+  configuração que ninguém pediu.
+
+## O que é o produto
+
+Um rastro luminoso que acompanha o cursor do mouse no Windows. Utilitário sempre
+ligado, com janela de ajustes e ícone na bandeja. Pedro pretende **vender**, num
+modelo gratuito com funções básicas e licença vitalícia que libera o resto.
+
+Foi inspirado num programa comercial chamado NeonTrail, que ele chegou a enviar. O
+código do CurComet é **original** — nada foi copiado, descompilado ou traçado do
+NeonTrail nem dos cursores dele. Mantenha assim.
+
+## Onde está e como publicar
+
+- Repositório: <https://github.com/JairoRLJ/CurComet> (público). Cópia de trabalho em
+  `G:\Claude\youneedtoseethisaicreation\CurComet`. Commits com
+  `JairoRLJ <JairoRLJ@users.noreply.github.com>`, configurado só neste repositório.
+- Versão nova: mude `VERSAO` em `curcomet.py`, faça o commit, crie a tag `vX.Y.Z` com o
+  mesmo número e envie a tag. O workflow compila e anexa `CurComet.exe` a um Release.
+  Commit sem tag não gera `.exe`.
+- Releases publicados: `v1.0.0` (Cometa.exe, versão 1), `v2.0.0` (com o defeito da
+  pausa, ver abaixo), `v2.0.1` (atual).
+- Não existe `gh` instalado nesta máquina; o estado dos builds se lê pela API pública
+  (`api.github.com/repos/JairoRLJ/CurComet/actions/runs`).
+
+## Estado atual (versão 2.0.1)
+
+Um arquivo, `curcomet.py`, com PySide6. Compila por GitHub Actions
+(`.github/workflows/build.yml`) e sai um `.exe` por PyInstaller `--onefile`.
+
+**Funciona e foi executado pelo Pedro no Windows:** o rastro, a janela de ajustes, o
+ícone na bandeja, a configuração salva em `~/.curcomet.json`, o `.exe` do GitHub.
+O `.exe` da 2.0.1 foi baixado e o rastro apareceu (confirmado pelo usuário em
+2026-12-03).
+
+**Escrito mas ainda não conferido um a um** (a sessão que escreveu a 2.0 não tinha
+Windows, nem tela, nem Qt — só `py_compile`; da 2.0 só o rastro foi confirmado):
+
+| Trecho | Risco |
+|---|---|
+| `Atalhos.nativeEventFilter` | Lê a mensagem nativa do Windows por ctypes. Se a leitura falhar o atalho não funciona (está dentro de `try`, não derruba o programa). É o ponto mais frágil. |
+| `fita()` | Pode abrir um buraco se o rastro fizer um grampo fechadíssimo com a suavização em 0, porque a regra de preenchimento por rotação pode cancelar. |
+| `iniciar_com_windows()` | Grava em `HKCU\...\Run`. Nunca foi verificado. |
+| Degradê da cauda | Vira opacidade constante quando a cabeça volta para perto da ponta (um círculo). É proposital: num laço fechado o degradê não teria direção. |
+| Ícone na barra de tarefas | `SetCurrentProcessExplicitAppUserModelID` nunca foi testado. |
+
+**Primeira tarefa recomendada: rodar `pythonw curcomet.py` e conferir item por item
+dessa tabela.** Não acrescente nada antes disso.
+
+## Fatos técnicos já apurados (não refaça esse caminho)
+
+### O rastro
+
+- **A janela do rastro precisa ser atravessável pelo clique.** No Windows não basta
+  `Qt.WindowTransparentForInput`: sem `WS_EX_TRANSPARENT | WS_EX_LAYERED |
+  WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE` via `SetWindowLongPtrW`, o overlay engole os
+  cliques. Está em `_atravessar_no_windows()`.
+- **Nunca desenhe a cauda segmento por segmento com soma de luz.** Era assim na versão
+  1 e criava bolas claras nas curvas: onde os pontos se amontoam (o cursor desacelera
+  para inverter o sentido), as camadas de halo se somam. O brilho acabava medindo a
+  lentidão do mouse. A correção foi a função `fita()`: um contorno fechado único,
+  preenchido de uma vez com `Qt.WindingFill`, de modo que cada pixel é pintado uma só
+  vez. A soma de luz continua, mas só **entre** as quatro camadas (halo largo, halo
+  médio, traço, núcleo), que se sobrepõem igualmente ao longo de todo o rastro.
+- **Suavização** é Chaikin (`chaikin()`), 0 a 3 passadas conforme o controle. Medido
+  fora do Qt: uma quina de 90° vira 135° com uma passada, 153° com duas, 166° com três.
+- **Repintura por região.** `_repintar()` repinta só o retângulo onde há cauda e
+  faíscas, **somado ao do quadro anterior** — sem essa soma sobra rastro fantasma na
+  tela. Com o cursor parado e a cauda encolhida o timer cai para 50 ms e não repinta.
+
+### Pausa em tela cheia — defeito da 2.0.0, corrigido na 2.0.1 (testado)
+
+`SHQueryUserNotificationState` devolve `QUNS_BUSY` (2) enquanto o próprio CurComet
+roda: a camada do rastro é *topmost* e cobre todos os monitores, e o Windows a conta
+como app em tela cheia. Na 2.0.0 o rastro se pausava sozinho e nunca aparecia.
+Conferido com `EnumWindows`: a única janela topmost do tamanho do monitor era a do
+CurComet. Agora `tela_cheia_ativa()` só aceita os estados 3 (D3D) e 4 (apresentação)
+e, fora isso, verifica se a **janela em foco** cobre o monitor dela
+(`janela_em_foco_cobre_monitor()`, que ignora a área de trabalho, classes `Progman` e
+`WorkerW`). Teste feito com uma cópia: a camada sozinha não pausa; uma janela em
+`showFullScreen()` pausa. **Nunca use QUNS_BUSY para isso.**
+
+### Desempenho — medido no Windows do Pedro, 16 núcleos
+
+**Estes números são da versão 1**, que desenhava a cauda segmento por segmento. A 2.0
+troca o desenho pela `fita()` e **ninguém mediu a 2.0 ainda**. A parte fixa do Qt e a
+lógica devem ser parecidas; a parte do desenho, não se sabe.
+
+Medição feita com uma cópia do app (PySide6 6.12 / Python 3.14 num venv, não o `.exe`)
+e um cursor simulado andando em círculo — `Rastro._cursor` substituído, o mouse real
+não se mexe —, a 60 quadros/s, CPU lida com `time.process_time()`:
+
+| Parte | CPU (% de um núcleo) |
+|---|---|
+| Desenhar o rastro (~17 segmentos × 4 traços com brilho) | 16–19 % |
+| Qt + Windows atualizando a janela transparente (~2 ms fixos por quadro) | ~10 % |
+| Lógica em Python (seguir o cursor, faíscas) | 1,6 % |
+| **Total** | **~30 % de um núcleo**, ou ~2,3 % de um PC de 16 núcleos |
+
+Memória: 67 MB do processo, 148 MB contando as bibliotecas do Qt que o Windows
+compartilha. GPU: ~0 %.
+
+O que foi testado e **não** adiantou: diminuir a janela de 4920×2160 para 1200×1000
+(mesmo custo); repintar área menor (mesmo custo); trocar o modo de suavização de cores
+(menos de 5 %); `drawLine` em vez de `QPainterPath` (~5 %).
+
+O que **de fato** reduz: menos quadros por segundo (30 /s cai para ~11 % de um núcleo,
+quase um terço — já existe controle na aba Sistema); brilho mais fraco ou desligado
+(cerca de metade do custo de desenho); e **desenhar pela placa de vídeo**.
+
+**Conclusão que muda o rumo: o gargalo não é o Python.** A lógica custa 1,6 %. O custo
+é rasterização em CPU de uma janela transparente que cobre todos os monitores.
+Reescrever em outra linguagem só ajuda se também mudar para desenho por GPU — e o Qt
+sabe fazer isso. Isso **enfraquece bastante o argumento a favor do Rust**, que estava
+em discussão. Converse com o Pedro antes de qualquer reescrita; não comece uma por
+conta própria.
+
+### Distribuição
+
+- `.exe` sai por GitHub Actions. Artefato `CurComet-windows-x64`, ou um Release numa
+  tag `v*`.
+- **SmartScreen** avisa que o programa é desconhecido, porque não há assinatura
+  digital. Remover o aviso exige comprar um certificado de assinatura de código.
+- **`--onefile` dá ~70 MB** e alguns segundos de abertura, porque descompacta o Qt
+  numa pasta temporária a cada execução. `--onedir` abre na hora, mas vira uma pasta.
+- **Runtime do Visual C++:** a documentação do PyInstaller é explícita em que ele
+  **não** embute o runtime do MSVC automaticamente. Se a máquina de destino não tiver
+  o *Visual C++ Redistributable 2015-2022*, o `.exe` pode não abrir (erro de
+  `msvcp140.dll` ou `vcruntime140.dll`). Está em quase todo Windows atualizado, mas
+  **isto nunca foi verificado numa máquina limpa**. É um item aberto para a versão
+  paga.
+- **Qt 6.8 exige Windows 10 versão 1809 ou mais recente**, ou Windows 11
+  (documentação oficial do Qt). Windows 7, 8 e 10 antigo estão fora.
+- Executáveis de PyInstaller `--onefile` são caso conhecido de falso positivo em
+  antivírus. Não aconteceu ainda, mas é um risco real na distribuição.
+
+### Licenciamento — item aberto, resolver antes de vender
+
+O PySide6 é distribuído pelo Qt Project sob **LGPL v3** e, alternativamente, sob
+licença comercial. Embutir o Qt dentro de um `.exe` para distribuir tem obrigações sob
+essa licença. **Não dê conselho jurídico ao Pedro** — nem você nem o Claude anterior
+são advogados. Aponte para a fonte: <https://www.qt.io/licensing> e
+<https://doc.qt.io/qtforpython/licenses.html>. Os links já estão no README e na janela
+Sobre.
+
+Decisão de monetização já tomada, ainda não implementada: **merchant of record**
+(Lemon Squeezy, Paddle ou Gumroad, que já trazem API de chave de licença) com
+**validação por servidor**. Nada disso foi codificado.
+
+## O protótipo — `prototipo/prototipo.html`
+
+Uma página HTML autocontida, sem dependências, que é **a especificação viva do efeito
+e a bancada de ajuste**. Abra no navegador. Tudo que o CurComet faz ou vai fazer foi
+desenhado e aprovado ali primeiro.
+
+**Use o protótipo como ferramenta de trabalho com o Pedro:** é mais rápido mexer num
+valor nele e ele ver o resultado na hora do que compilar o app. Quando ele aprovar um
+efeito no protótipo, aí sim porte para o Qt.
+
+Equivalências entre o protótipo e o Qt, já estabelecidas:
+
+- Canvas `globalCompositeOperation = "lighter"` ≡ Qt `CompositionMode_Plus`.
+- Canvas `"source-over"` ≡ Qt `CompositionMode_SourceOver`.
+- `destination-out` (usado no holofote para abrir o buraco) não tem equivalente direto
+  na pintura do overlay; no Qt sai com `CompositionMode_DestinationOut` ou com máscara.
+
+**Desde 2026-12-03 o protótipo desenha o rastro igual ao app 2.0.1**, a pedido do
+usuário: `chaikin()`, `fita()`, `cauda()` (= `Rastro._cauda`) e `bolaPonta()`
+(= `Rastro._bola`) portados com os mesmos números; controle de Suavização; faixas de
+Bola da ponta (0–40) e Força da reação (0–150) iguais às do app; velocidade com a mesma
+média exponencial (0,25) e o mesmo teto (1500 px/s); o Halo não cresce mais com a
+velocidade, como no app. A versão antiga, segmento por segmento, está no histórico do
+git. **Ao mudar o desenho num dos dois, mude no outro**, senão o protótipo deixa de ser
+a especificação.
+
+O que continua diferente: quadros por segundo (o navegador usa o
+`requestAnimationFrame`, sem o controle de FPS), faíscas (no protótipo vêm do tema
+"Faíscas") e "Copiar valores" ainda não exporta todas as chaves novas do `PADRAO` do
+app (`halo`, `ponta`, `velForca`… exporta; `fps`, `corSistema`, `atalhos` não).
+
+Para abrir aqui: o painel de navegador do app abre
+`file:///G:/Claude/youneedtoseethisaicreation/CurComet/prototipo/prototipo.html`.
+Testado assim: rastro neon, tema fogo e halo no máximo desenham, sem erro no console.
+
+O que o protótipo tem e o app **não** tem:
+
+- **Rastros temáticos:** neon, faíscas, fogo, bolhas, notas musicais, fumaça, spray,
+  poeira.
+- **Efeitos de clique esquerdo:** nenhum, faíscas, anel, estrela, poeira, fumaça,
+  spray, risco de faca, marca de tiro, relâmpago, festa (confetes).
+- **Estilos de cursor:** flat, contorno, duotone, relevo, neon — e as versões sem a
+  "perninha" (sufixo `-s`), com degradê e sombra.
+- **Modo apresentação inteiro:** holofote (com escurecer ou desfocar em volta, raio
+  ajustável), zoom, caneta, marca-texto, seta, retângulo, elipse, linha, borrar, texto,
+  numeração de passos, borracha, desfazer, limpar, gravar trecho em WebM.
+
+Atalhos já definidos no protótipo (mantenha os mesmos no app): P perfil, H holofote,
+C caneta, S seta, R retângulo, T texto, N passo, E elipse, M marca-texto, B borracha,
+Z zoom, L limpar, G gravar, F fundo, I intervalo, Ctrl+Z desfazer, Esc sair.
+
+## O que falta construir, e a armadilha de cada parte
+
+Em ordem do que o Pedro pediu primeiro:
+
+1. **Efeitos de clique esquerdo.** Exige um gancho de mouse de baixo nível no Windows
+   (`SetWindowsHookEx` com `WH_MOUSE_LL`), porque a janela é atravessável pelo clique e
+   não recebe eventos. **Perigo real:** a função de retorno roda dentro do laço de
+   mensagens de todos os programas; se travar ou demorar, trava o mouse da máquina
+   inteira, e o Windows desinstala o gancho sem avisar. A função tem de só enfileirar o
+   evento e voltar na hora — nada de desenhar dentro dela. Teste com cuidado e tenha um
+   jeito de matar o processo.
+2. **Rastros temáticos.** Sistema de partículas por tema. Risco baixo, trabalho médio.
+   A rampa de cor do fogo e a silhueta de chama já estão prontas no protótipo.
+3. **Modo apresentação.** É uma segunda janela, com entrada própria (esta **recebe**
+   cliques, ao contrário do overlay), pilha de desfazer, entrada de texto e captura de
+   tela. É praticamente um segundo aplicativo. Não misture com o overlay do rastro.
+4. **Licenciamento.** Merchant of record + validação por servidor.
+
+## Itens abertos de produto
+
+- Testar o `.exe` numa máquina limpa, sem o Visual C++ Redistributable.
+- Decidir `--onefile` (70 MB, abre devagar) ou `--onedir` (abre na hora, vira pasta).
+- Certificado de assinatura de código, para sumir com o SmartScreen.
+- macOS e Linux. O workflow já é matriz; falta acrescentar os itens em `include`. Três
+  trechos são só de Windows e degradam sem quebrar: `_atravessar_no_windows()`,
+  `Atalhos` e `iniciar_com_windows()`.

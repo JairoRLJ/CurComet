@@ -1,0 +1,1079 @@
+<title>Oficina do Cometa</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+:root{
+  --bg:#f4f6fa; --painel:#ffffff; --fg:#15181d; --muted:#4a5160; --borda:#d8dde5;
+  --azul:#1351b4; --palco:#0b0d12; --aviso:#8a5c00; --aviso-bg:#fff6e0;
+  --ff:'Inter',Segoe UI,system-ui,sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0f1218; --painel:#161a21; --fg:#e9ecf2; --muted:#aeb7c6; --borda:#2c323d;
+  --azul:#7aa9f2; --palco:#06080c; --aviso:#ffbe2e; --aviso-bg:#2a2112; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0f1218; --painel:#161a21; --fg:#e9ecf2; --muted:#aeb7c6; --borda:#2c323d;
+  --azul:#7aa9f2; --palco:#06080c; --aviso:#ffbe2e; --aviso-bg:#2a2112; color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--ff);font-size:16px;line-height:1.55;overflow-x:hidden}
+.wrap{max-width:1180px;margin:0 auto;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));
+  padding-block:1.8rem 3rem}
+h1{font-size:clamp(1.4rem,3.5vw,1.9rem);font-weight:700;margin:0 0 .3rem;line-height:1.2}
+h2{font-size:1.15rem;font-weight:700;margin:2.4rem 0 .4rem}
+.sub{color:var(--muted);margin:0 0 1.2rem;max-width:66ch}
+.nota{color:var(--muted);font-size:.95rem;margin:.2rem 0 1rem;max-width:74ch}
+.nota code{background:var(--painel);border:1px solid var(--borda);border-radius:4px;padding:.1rem .35rem;font-size:.9em}
+
+.grade{display:flex;flex-wrap:wrap;gap:1.2rem;align-items:flex-start}
+.palco{flex:1 1 460px;min-width:0;position:relative;background:var(--palco);
+  border:1px solid var(--borda);border-radius:14px;overflow:hidden;touch-action:none}
+canvas{display:block;width:100%;height:clamp(340px,56vh,560px);cursor:crosshair}
+.dica{position:absolute;left:1rem;bottom:.9rem;color:#7d8798;font-size:.95rem;pointer-events:none;transition:opacity .4s}
+.dica.sumiu{opacity:0}
+.palco-botoes{position:absolute;right:.8rem;top:.8rem;display:flex;gap:.4rem;flex-wrap:wrap;justify-content:flex-end;max-width:70%}
+.palco-botoes button{font-family:var(--ff);font-size:.8rem;font-weight:600;padding:.28rem .7rem;
+  border-radius:100px;border:1px solid #333a47;background:#141922e6;color:#aeb7c6;cursor:pointer}
+.palco-botoes button[aria-pressed="true"]{background:var(--azul);border-color:var(--azul);color:#fff}
+.palco.claro{background:#eef1f6}
+.palco.claro .dica{color:#737d8c}
+#desfoque{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .18s;
+  backdrop-filter:blur(7px);-webkit-backdrop-filter:blur(7px);
+  -webkit-mask-image:radial-gradient(circle var(--r,150px) at var(--x,50%) var(--y,50%),transparent 45%,#000 100%);
+  mask-image:radial-gradient(circle var(--r,150px) at var(--x,50%) var(--y,50%),transparent 45%,#000 100%)}
+#desfoque.on{opacity:1}
+#cronometro{position:absolute;inset:0;display:none;place-items:center;background:#06080cE6;
+  font-family:var(--mono);font-size:clamp(3rem,12vw,7rem);font-weight:700;color:#e9ecf2;pointer-events:none}
+#cronometro.on{display:grid}
+
+.barra{display:flex;flex-wrap:wrap;gap:.35rem;margin:.7rem 0 0}
+.barra button{font-family:var(--ff);font-size:.85rem;font-weight:600;padding:.35rem .7rem;
+  border-radius:8px;border:1px solid var(--borda);background:var(--painel);color:var(--fg);cursor:pointer}
+.barra button[aria-pressed="true"]{background:var(--azul);border-color:var(--azul);color:#fff}
+.barra .sep{width:1px;background:var(--borda);margin:.1rem .25rem}
+
+.painel{flex:0 1 340px;min-width:0;background:var(--painel);border:1px solid var(--borda);
+  border-radius:14px;padding:1.2rem 1.3rem}
+.painel h3{font-size:.95rem;margin:1.3rem 0 .7rem;font-weight:700;letter-spacing:.02em;
+  text-transform:uppercase;color:var(--muted)}
+.painel h3:first-child{margin-top:0}
+.cores{display:flex;flex-wrap:wrap;gap:8px}
+.cores button{width:28px;height:28px;border-radius:50%;border:2px solid var(--borda);cursor:pointer;padding:0}
+.cores button[aria-pressed="true"]{outline:2px solid var(--fg);outline-offset:2px}
+.cores input{width:32px;height:28px;padding:0;border:1px solid var(--borda);border-radius:6px;background:none;cursor:pointer}
+
+.linha{display:grid;grid-template-columns:1fr auto;gap:.15rem .8rem;margin:0 0 .7rem}
+.linha label{font-size:.93rem;color:var(--muted)}
+.linha output{font-family:var(--mono);font-size:.88rem;text-align:right;min-width:6.5ch}
+.linha input[type=range]{grid-column:1/-1;width:100%;accent-color:var(--azul)}
+.chk{display:flex;align-items:flex-start;gap:.5rem;margin:.6rem 0 0;font-size:.93rem;cursor:pointer}
+.chk input{width:17px;height:17px;accent-color:var(--azul);flex:none;margin-top:.15rem}
+
+.chips{display:flex;flex-wrap:wrap;gap:.45rem}
+.chips button{font-family:var(--ff);font-size:.87rem;font-weight:600;padding:.38rem .8rem;
+  border-radius:100px;border:1px solid var(--borda);background:transparent;color:var(--fg);cursor:pointer}
+.chips button[aria-pressed="true"]{background:var(--azul);border-color:var(--azul);color:#fff}
+
+.acoes{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:1.2rem}
+.acoes button{font-family:var(--ff);font-weight:600;font-size:.92rem;padding:.5rem 1rem;
+  border-radius:100px;border:2px solid var(--azul);background:transparent;color:var(--azul);cursor:pointer}
+.acoes button.primario{background:var(--azul);color:#fff}
+.acoes button.perigo{border-color:#b3261e;color:#b3261e}
+
+pre{background:var(--palco);color:#cfe3ff;border:1px solid var(--borda);border-radius:10px;
+  padding:1rem;margin:1rem 0 0;overflow-x:auto;font-family:var(--mono);font-size:.85rem;line-height:1.5}
+video{max-width:100%;border:1px solid var(--borda);border-radius:10px;margin-top:.8rem;background:#000}
+
+.estilos{display:flex;flex-wrap:wrap;gap:1rem}
+.estilo{flex:1 1 200px;min-width:0;background:var(--painel);border:2px solid var(--borda);
+  border-radius:14px;padding:1.1rem;cursor:pointer;text-align:left}
+.estilo[aria-pressed="true"]{border-color:var(--azul)}
+.estilo .amostras{display:flex;gap:.9rem;align-items:center;justify-content:center;
+  background:#0b0d12;border-radius:10px;padding:.9rem;margin-bottom:.8rem}
+.estilo b{display:block;font-size:1rem}
+.estilo span{display:block;font-size:.88rem;color:var(--muted);margin-top:.15rem}
+@keyframes girar{to{transform:rotate(360deg)}}
+.gira{animation:girar 1.1s linear infinite;transform-origin:16px 16px}
+.atalhos{display:flex;flex-wrap:wrap;gap:.4rem .9rem;margin:.6rem 0 0;padding:0;list-style:none;font-size:.92rem;color:var(--muted)}
+.atalhos kbd{font-family:var(--mono);font-size:.85rem;background:var(--painel);border:1px solid var(--borda);
+  border-bottom-width:2px;border-radius:5px;padding:.08rem .4rem;color:var(--fg)}
+@media (prefers-reduced-motion:reduce){.gira{animation:none}}
+</style>
+
+<div class="wrap">
+  <h1>Oficina do Cometa</h1>
+  <p class="sub">Mexa o cursor no quadro e clique para disparar o efeito. A barra abaixo do quadro é o modo apresentação: anote por cima, destaque, apague.</p>
+
+  <div class="grade">
+    <div>
+      <div class="palco" id="palco">
+        <canvas id="tela"></canvas>
+        <div id="desfoque"></div>
+        <div id="cronometro"></div>
+        <div class="palco-botoes">
+          <button id="b-fundo">Fundo claro</button>
+          <button id="b-holofote" aria-pressed="false">Holofote</button>
+          <button id="b-gravar">Gravar</button>
+          <button id="b-intervalo">Intervalo</button>
+        </div>
+        <div class="dica" id="dica">Mexa o cursor e clique aqui dentro</div>
+      </div>
+
+      <div class="barra" id="barra"></div>
+      <ul class="atalhos">
+        <li><kbd>P</kbd> perfil</li><li><kbd>H</kbd> holofote</li><li><kbd>C</kbd> caneta</li>
+        <li><kbd>S</kbd> seta</li><li><kbd>R</kbd> retângulo</li><li><kbd>T</kbd> texto</li>
+        <li><kbd>N</kbd> passo numerado</li><li><kbd>Z</kbd> zoom</li><li><kbd>L</kbd> limpar</li>
+        <li><kbd>G</kbd> gravar</li><li><kbd>Ctrl</kbd>+<kbd>Z</kbd> desfazer</li><li><kbd>Esc</kbd> sair</li>
+      </ul>
+    </div>
+
+    <div class="painel">
+      <h3>Perfil</h3>
+      <div class="chips" id="perfis"></div>
+      <div class="acoes">
+        <button id="salvar-perfil">Salvar como…</button>
+        <button id="apagar-perfil" class="perigo">Apagar</button>
+      </div>
+
+      <h3>Cor do rastro</h3>
+      <div class="cores" id="cores"></div>
+      <label class="chk"><input type="checkbox" id="corSistema"> Usar a cor de destaque do sistema</label>
+
+      <h3>Traço</h3>
+      <div class="linha"><label for="largura">Largura</label><output id="o-largura"></output><input type="range" id="largura" min="1" max="30" step="1"></div>
+      <div class="linha"><label for="comprimento">Comprimento</label><output id="o-comprimento"></output><input type="range" id="comprimento" min="4" max="80" step="1"></div>
+      <div class="linha"><label for="brilho">Brilho do traço</label><output id="o-brilho"></output><input type="range" id="brilho" min="0" max="40" step="1"></div>
+      <div class="linha"><label for="halo">Halo</label><output id="o-halo"></output><input type="range" id="halo" min="0" max="300" step="5"></div>
+      <div class="linha"><label for="ponta">Bola da ponta</label><output id="o-ponta"></output><input type="range" id="ponta" min="0" max="40" step="1"></div>
+      <label class="chk"><input type="checkbox" id="bolaParado"> Manter a bola com o cursor parado</label>
+
+      <h3>Movimento</h3>
+      <div class="linha"><label for="permanencia">Permanência</label><output id="o-permanencia"></output><input type="range" id="permanencia" min="5" max="150" step="1"></div>
+      <div class="linha"><label for="afunilar">Afunilamento</label><output id="o-afunilar"></output><input type="range" id="afunilar" min="0" max="98" step="1"></div>
+      <div class="linha"><label for="seguir">Perseguição</label><output id="o-seguir"></output><input type="range" id="seguir" min="5" max="100" step="1"></div>
+      <div class="linha"><label for="suavizar">Suavização</label><output id="o-suavizar"></output><input type="range" id="suavizar" min="0" max="100" step="1"></div>
+      <label class="chk"><input type="checkbox" id="velocidade"> Reagir à velocidade</label>
+      <div class="linha"><label for="velForca">Força da reação</label><output id="o-velForca"></output><input type="range" id="velForca" min="0" max="150" step="5"></div>
+
+      <h3>Anotação</h3>
+      <div class="cores" id="coresAnotacao"></div>
+      <div class="linha"><label for="canetaLargura">Espessura</label><output id="o-canetaLargura"></output><input type="range" id="canetaLargura" min="1" max="24" step="1"></div>
+
+      <h3>Apresentação</h3>
+      <label class="chk"><input type="checkbox" id="destaqueClique"> Destacar o clique</label>
+      <div class="chips" id="holofoteModo" style="margin:.3rem 0 .8rem"></div>
+      <div class="linha"><label for="holofoteForca">Força do escurecer</label><output id="o-holofoteForca"></output><input type="range" id="holofoteForca" min="0" max="95" step="5"></div>
+      <div class="linha"><label for="holofoteRaio">Raio do holofote</label><output id="o-holofoteRaio"></output><input type="range" id="holofoteRaio" min="60" max="320" step="10"></div>
+      <div class="linha"><label for="zoomNivel">Zoom</label><output id="o-zoomNivel"></output><input type="range" id="zoomNivel" min="100" max="400" step="10"></div>
+      <div class="linha"><label for="intervaloMin">Intervalo</label><output id="o-intervaloMin"></output><input type="range" id="intervaloMin" min="1" max="30" step="1"></div>
+      <label class="chk"><input type="checkbox" id="pausarTelaCheia"> Pausar em tela cheia</label>
+
+      <div class="acoes">
+        <button class="primario" id="copiar">Copiar valores</button>
+        <button id="restaurar">Padrão</button>
+      </div>
+    </div>
+  </div>
+
+  <h2>Rastro temático</h2>
+  <p class="nota">O que o cursor deixa para trás. <code>Neon</code> é só o traço; os demais somam partículas com física própria.</p>
+  <div class="chips" id="temas"></div>
+
+  <h2>Efeito do clique esquerdo</h2>
+  <p class="nota">Fumaça, marca de tiro e festa são foscos de propósito — desenhados sem soma de luz, para parecerem matéria em vez de brilho. O relâmpago é o oposto: puro brilho somado.</p>
+  <div class="chips" id="efeitos"></div>
+
+  <h2>Estilos de cursor</h2>
+  <p class="nota">Desenhos originais em 32×32, ponto quente no bico da seta. A cor acompanha a paleta do rastro.</p>
+  <div class="estilos" id="estilos"></div>
+
+  <h2>Gravação</h2>
+  <p class="nota">O botão <b>Gravar</b> captura o canvas em WebM. O vídeo aparece aqui — clique com o botão direito para salvar, porque download direto não funciona dentro desta página.</p>
+  <div id="saida-video"></div>
+
+  <pre id="saida" hidden></pre>
+</div>
+
+<script>
+var PADRAO = {
+  cor:"#b4ff39", largura:5, comprimento:18, brilho:11, halo:100, ponta:10, bolaParado:true,
+  permanencia:0.40, afunilar:85, seguir:0.45, suavizar:60, velocidade:true, velForca:60,
+  tema:"neon", explosao:"faiscas", cursor:"duotone",
+  anotacaoCor:"#ff3b47", canetaLargura:5,
+  destaqueClique:true, holofoteModo:"escurecer", holofoteForca:70, holofoteRaio:150,
+  zoomNivel:200, intervaloMin:5, pausarTelaCheia:true, corSistema:false
+};
+var PALETA=["#b4ff39","#3ad6ff","#ff4fd8","#ffb020","#8b5cff","#ff3b47","#ffffff"];
+var TAU=Math.PI*2;
+var cfg=Object.assign({},PADRAO);
+
+var PERFIS_FIXOS={
+  "Trabalho":{largura:3,comprimento:10,brilho:5,halo:40,ponta:5,bolaParado:false,permanencia:0.25,
+              velocidade:true,velForca:40,tema:"neon",explosao:"nenhuma",destaqueClique:false,holofoteForca:0},
+  "Apresentação":{largura:7,comprimento:26,brilho:16,halo:120,ponta:14,bolaParado:true,permanencia:0.60,
+              velocidade:true,velForca:90,tema:"faiscas",explosao:"anel",destaqueClique:true,holofoteForca:75}
+};
+
+/* ===================== partículas ===================== */
+function jorro(n,vmin,vmax,g,rmin,rmax,viesY){
+  var p=[];
+  for(var i=0;i<n;i++){
+    var a=Math.random()*TAU,v=vmin+Math.random()*(vmax-vmin);
+    p.push({x:0,y:0,vx:Math.cos(a)*v,vy:Math.sin(a)*v+(viesY||0),
+            r:rmin+Math.random()*(rmax-rmin),g:g,s:Math.random()});
+  }
+  return p;
+}
+var CONFETE=["#ff3b47","#ffb020","#b4ff39","#3ad6ff","#8b5cff","#ff4fd8","#ffffff"];
+
+var EFEITOS={
+  nenhuma:{nome:"Sem efeito"},
+  faiscas:{nome:"Faíscas",dur:0.8,aditivo:true,arraste:0.94,criar:function(){return jorro(28,120,380,300,1.2,3.0);}},
+  anel:{nome:"Anel",dur:0.55,aditivo:true,criar:function(){return [];}},
+  estrela:{nome:"Estrela",dur:0.5,aditivo:true,criar:function(){return [];}},
+  poeira:{nome:"Poeira",dur:1.5,aditivo:true,arraste:0.96,criar:function(){return jorro(46,18,73,12,1.0,3.0);}},
+  fumaca:{nome:"Fumaça",dur:1.8,aditivo:false,arraste:0.97,criar:function(){return jorro(18,15,55,-30,6.0,14.0,-35);}},
+  spray:{nome:"Spray",dur:0.7,aditivo:true,arraste:0.9,criar:function(){return jorro(80,60,320,180,0.6,1.4);}},
+  faca:{nome:"Risco de faca",dur:0.45,aditivo:true,criar:function(){return [];}},
+  tiro:{nome:"Marca de tiro",dur:1.4,aditivo:false,arraste:0.88,criar:function(){
+    var p=jorro(14,70,220,280,1.0,2.4);
+    for(var i=0;i<9;i++) p.push({x:0,y:0,vx:0,vy:0,g:0,r:0,s:0,rachadura:true,
+      ang:Math.random()*TAU,comp:11+Math.random()*26,larg:0.7+Math.random()*1.7});
+    return p;}},
+  raio:{nome:"Relâmpago",dur:0.42,aditivo:true,criar:function(){
+    // três descargas: cada uma é uma poligonal quebrada, com galhos curtos
+    var d=[];
+    for(var i=0;i<3;i++){
+      var ang=Math.random()*TAU, pts=[{x:0,y:0}], n=7+Math.floor(Math.random()*4);
+      var passo=(90+Math.random()*70)/n;
+      for(var j=1;j<=n;j++){
+        var desvio=(Math.random()-0.5)*0.9;
+        ang+=desvio*0.5;
+        var p=pts[j-1];
+        pts.push({x:p.x+Math.cos(ang)*passo, y:p.y+Math.sin(ang)*passo});
+      }
+      var galhos=[];
+      for(var g=0;g<2;g++){
+        var orig=pts[2+Math.floor(Math.random()*(pts.length-3))];
+        var ga=Math.random()*TAU, gl=14+Math.random()*26;
+        galhos.push([orig,{x:orig.x+Math.cos(ga)*gl,y:orig.y+Math.sin(ga)*gl}]);
+      }
+      d.push({pts:pts,galhos:galhos});
+    }
+    return [{descargas:d,x:0,y:0,vx:0,vy:0,g:0,r:0,s:0}];}},
+  festa:{nome:"Festa",dur:2.2,aditivo:false,arraste:0.985,criar:function(){
+    var p=[];
+    for(var i=0;i<54;i++){
+      var a=Math.random()*TAU, v=90+Math.random()*280;
+      p.push({x:0,y:0,vx:Math.cos(a)*v,vy:Math.sin(a)*v-120,g:420,
+              r:3+Math.random()*4, s:Math.random(), confete:true,
+              cor:CONFETE[Math.floor(Math.random()*CONFETE.length)],
+              rot:Math.random()*TAU, vrot:(Math.random()-0.5)*14,
+              prop:1.4+Math.random()*1.6, fase:Math.random()*TAU});
+    }
+    return p;}}
+};
+
+var NOTAS=["♪","♫","♩","♬"];
+var TEMAS={
+  neon:{nome:"Neon",traco:true},
+  faiscas:{nome:"Faíscas",traco:true,taxa:14,vida:[0.25,0.6],vel:[30,150],g:220,r:[1,2.8],aditivo:true,tinta:0.5},
+  fogo:{nome:"Fogo",traco:false,taxa:3,vida:[0.3,0.72],vel:[6,34],g:-260,r:[3,8],aditivo:true,
+        rampa:true,chama:true,viesY:-50,arraste:0.9,tremor:30},
+  bolhas:{nome:"Bolhas",traco:false,taxa:7,vida:[0.35,0.8],vel:[12,55],g:-150,r:[3,7],aditivo:true,tinta:0.25,viesY:-30},
+  notas:{nome:"Notas musicais",traco:false,taxa:11,vida:[0.9,1.8],vel:[8,36],g:-55,r:[11,21],aditivo:true,
+         glifo:true,tinta:0.35,viesY:-26,arraste:0.985,tremor:16},
+  fumaca:{nome:"Fumaça",traco:false,taxa:10,vida:[0.8,1.8],vel:[8,30],g:-40,r:[5,12],aditivo:false,
+          fixa:[150,158,170],cresce:true,viesY:-20},
+  spray:{nome:"Spray",traco:true,taxa:5,vida:[0.3,0.7],vel:[40,180],g:160,r:[0.6,1.5],aditivo:true,tinta:0.3},
+  poeira:{nome:"Poeira",traco:true,taxa:18,vida:[0.6,1.5],vel:[10,45],g:8,r:[1,2.6],aditivo:true,tinta:0.4}
+};
+
+/* rampa de brasa: branco-amarelo ao nascer, vermelho escuro ao morrer */
+var BRASA=[[0,[64,12,6]],[0.28,[206,54,14]],[0.58,[255,158,38]],[0.82,[255,214,110]],[1,[255,250,222]]];
+function fogoCor(k){
+  for(var i=1;i<BRASA.length;i++){
+    if(k<=BRASA[i][0]||i===BRASA.length-1){
+      var a=BRASA[i-1],b=BRASA[i],f=(k-a[0])/Math.max(1e-4,b[0]-a[0]);
+      f=Math.max(0,Math.min(1,f));
+      return [Math.round(a[1][0]+(b[1][0]-a[1][0])*f),
+              Math.round(a[1][1]+(b[1][1]-a[1][1])*f),
+              Math.round(a[1][2]+(b[1][2]-a[1][2])*f)];
+    }
+  }
+  return BRASA[BRASA.length-1][1];
+}
+
+/* ===================== estado ===================== */
+var tela=document.getElementById("tela"), palco=document.getElementById("palco");
+var ctx=tela.getContext("2d");
+var pontos=[],restos=[],explosoes=[],cliques=[],marcas=[],desenhando=null;
+var cabeca=null,alvo=null,ultimo=null,velAtual=0,pausado=false;
+var holofote=false, ferramenta="nenhuma", passoN=1;
+var zoom=1, zoomCentro=null;
+var intervaloFim=0;
+
+function redimensionar(){
+  var r=tela.getBoundingClientRect(),d=window.devicePixelRatio||1;
+  tela.width=Math.round(r.width*d); tela.height=Math.round(r.height*d);
+  ctx.setTransform(d,0,0,d,0,0);
+}
+new ResizeObserver(redimensionar).observe(tela);
+redimensionar();
+
+/* converte posição da tela para o espaço do desenho, considerando o zoom */
+function local(e){
+  var r=tela.getBoundingClientRect();
+  var x=e.clientX-r.left, y=e.clientY-r.top;
+  if(zoom!==1&&zoomCentro){
+    x=(x-zoomCentro.x)/zoom+zoomCentro.x;
+    y=(y-zoomCentro.y)/zoom+zoomCentro.y;
+  }
+  return {x:x,y:y};
+}
+
+var FERRAMENTAS={
+  nenhuma:{nome:"Cursor"},
+  caneta:{nome:"Caneta",livre:true},
+  marcatexto:{nome:"Marca-texto",livre:true},
+  seta:{nome:"Seta",arrasta:true},
+  retangulo:{nome:"Retângulo",arrasta:true},
+  elipse:{nome:"Elipse",arrasta:true},
+  linha:{nome:"Linha",arrasta:true},
+  borrar:{nome:"Borrar área",arrasta:true},
+  texto:{nome:"Texto",clique:true},
+  passo:{nome:"Passo numerado",clique:true},
+  borracha:{nome:"Borracha",clique:true}
+};
+
+tela.addEventListener("pointermove",function(e){
+  var p=local(e);
+  if(desenhando){
+    if(desenhando.tipo==="caneta"||desenhando.tipo==="marcatexto") desenhando.pts.push(p);
+    else { desenhando.x2=p.x; desenhando.y2=p.y; }
+  }
+  alvo=p; if(!cabeca) cabeca={x:p.x,y:p.y};
+  document.getElementById("dica").classList.add("sumiu");
+});
+tela.addEventListener("pointerleave",function(){ alvo=null; soltar(); });
+window.addEventListener("pointerup",soltar);
+function soltar(){
+  if(desenhando){
+    var d=desenhando;
+    var vazio = d.pts ? d.pts.length<2 : (Math.abs(d.x2-d.x1)<3&&Math.abs(d.y2-d.y1)<3);
+    if(vazio) marcas.pop();
+    desenhando=null;
+  }
+}
+
+tela.addEventListener("pointerdown",function(e){
+  if(e.button!==0) return;
+  var p=local(e), f=FERRAMENTAS[ferramenta];
+
+  if(f&&f.livre){
+    desenhando={tipo:ferramenta,pts:[p],cor:cfg.anotacaoCor,w:cfg.canetaLargura};
+    marcas.push(desenhando); return;
+  }
+  if(f&&f.arrasta){
+    desenhando={tipo:ferramenta,x1:p.x,y1:p.y,x2:p.x,y2:p.y,cor:cfg.anotacaoCor,w:cfg.canetaLargura};
+    marcas.push(desenhando); return;
+  }
+  if(ferramenta==="texto"){
+    var txt=prompt("Texto:"); if(txt) marcas.push({tipo:"texto",x1:p.x,y1:p.y,txt:txt,cor:cfg.anotacaoCor,w:cfg.canetaLargura});
+    return;
+  }
+  if(ferramenta==="passo"){
+    marcas.push({tipo:"passo",x1:p.x,y1:p.y,n:passoN++,cor:cfg.anotacaoCor}); return;
+  }
+  if(ferramenta==="borracha"){
+    for(var i=marcas.length-1;i>=0;i--){ if(perto(marcas[i],p)){ marcas.splice(i,1); break; } }
+    return;
+  }
+
+  // sem ferramenta: o clique dispara o efeito decorativo
+  if(cfg.destaqueClique) cliques.push({x:p.x,y:p.y,t:0});
+  var def=EFEITOS[cfg.explosao];
+  if(def&&def.criar) explosoes.push({tipo:cfg.explosao,def:def,x:p.x,y:p.y,t:0,dur:def.dur,
+                                     ang0:Math.random()*TAU,part:def.criar()});
+  document.getElementById("dica").classList.add("sumiu");
+});
+
+function perto(m,p){
+  if(m.pts) return m.pts.some(function(q){ return Math.hypot(q.x-p.x,q.y-p.y)<18; });
+  if(m.tipo==="texto"||m.tipo==="passo") return Math.hypot(m.x1-p.x,m.y1-p.y)<26;
+  var x=Math.min(m.x1,m.x2)-10, y=Math.min(m.y1,m.y2)-10;
+  var w=Math.abs(m.x2-m.x1)+20, h=Math.abs(m.y2-m.y1)+20;
+  return p.x>=x&&p.x<=x+w&&p.y>=y&&p.y<=y+h;
+}
+
+document.addEventListener("fullscreenchange",function(){
+  pausado=cfg.pausarTelaCheia&&!!document.fullscreenElement;
+});
+
+function clarear(hex,f){
+  var n=parseInt(hex.slice(1),16),r=(n>>16)&255,g=(n>>8)&255,b=n&255;
+  return [Math.round(r+(255-r)*f),Math.round(g+(255-g)*f),Math.round(b+(255-b)*f)];
+}
+function rgba(c,a){ return "rgba("+c[0]+","+c[1]+","+c[2]+","+a+")"; }
+
+/* ===================== laço ===================== */
+var anterior=performance.now();
+function quadro(agora){
+  var dt=Math.min(0.05,(agora-anterior)/1000); anterior=agora; var seg=agora/1000;
+  if(pausado){ ctx.clearRect(0,0,tela.width,tela.height); requestAnimationFrame(quadro); return; }
+
+  if(alvo&&cabeca){
+    var f=Math.max(0.05,Math.min(1,cfg.seguir));
+    cabeca.x+=(alvo.x-cabeca.x)*f; cabeca.y+=(alvo.y-cabeca.y)*f;
+    if(ultimo){
+      var d=Math.hypot(cabeca.x-ultimo.x,cabeca.y-ultimo.y);
+      velAtual+=(d/Math.max(dt,0.001)-velAtual)*0.25;  // igual a Rastro.tique
+      emitirTema(d);
+    }
+    ultimo={x:cabeca.x,y:cabeca.y};
+    pontos.push({x:cabeca.x,y:cabeca.y,t:seg});
+  } else velAtual*=0.9;
+
+  var limite=seg-Math.max(0.05,cfg.permanencia);
+  while(pontos.length&&pontos[0].t<limite) pontos.shift();
+  while(pontos.length>Math.max(2,cfg.comprimento)) pontos.shift();
+
+  restos=restos.filter(function(s){
+    var ar=s.arraste||0.98;
+    if(s.tremor) s.vx+=(Math.random()-0.5)*s.tremor*dt*60;
+    s.x+=s.vx*dt; s.y+=s.vy*dt; s.vy+=s.g*dt; s.vx*=ar; s.vy*=ar; s.vida-=dt;
+    return s.vida>0;
+  });
+  explosoes=explosoes.filter(function(e){
+    e.t+=dt; var ar=e.def.arraste||0.95;
+    for(var i=0;i<e.part.length;i++){ var p=e.part[i];
+      if(p.confete){ p.fase+=dt*6; p.vx+=Math.sin(p.fase)*26*dt; p.rot+=p.vrot*dt; }
+      p.x+=p.vx*dt; p.y+=p.vy*dt; p.vy+=p.g*dt; p.vx*=ar; p.vy*=ar; }
+    return e.t<e.dur;
+  });
+  cliques=cliques.filter(function(c){ c.t+=dt; return c.t<0.6; });
+
+  if(intervaloFim){
+    var falta=Math.max(0,intervaloFim-Date.now());
+    var cr=document.getElementById("cronometro");
+    cr.classList.add("on");
+    var m=Math.floor(falta/60000), s2=Math.floor(falta%60000/1000);
+    cr.textContent=m+":"+(s2<10?"0":"")+s2;
+    if(falta<=0){ intervaloFim=0; cr.classList.remove("on"); }
+  }
+
+  desenhar(seg);
+  requestAnimationFrame(quadro);
+}
+
+function emitirTema(d){
+  var t=TEMAS[cfg.tema];
+  if(!t||!t.taxa||d<=t.taxa/8||restos.length>420) return;
+  var quantos=Math.min(4,Math.max(1,Math.floor(d/t.taxa)));
+  for(var i=0;i<quantos;i++){
+    var a=Math.random()*TAU,v=t.vel[0]+Math.random()*(t.vel[1]-t.vel[0]);
+    var vida=t.vida[0]+Math.random()*(t.vida[1]-t.vida[0]);
+    restos.push({x:cabeca.x,y:cabeca.y,vx:Math.cos(a)*v,vy:Math.sin(a)*v+(t.viesY||0),
+      r:t.r[0]+Math.random()*(t.r[1]-t.r[0]),g:t.g,vida:vida,total:vida,
+      aditivo:t.aditivo,lasca:t.lasca,fixa:t.fixa,cresce:t.cresce,tinta:t.tinta,
+      arraste:t.arraste,rampa:t.rampa,chama:t.chama,glifo:t.glifo,tremor:t.tremor||0,
+      nota:NOTAS[Math.floor(Math.random()*NOTAS.length)],giro:(Math.random()-0.5)*0.6});
+  }
+}
+
+function desenhar(seg){
+  var r=tela.getBoundingClientRect();
+  ctx.save();
+  ctx.clearRect(0,0,r.width,r.height);
+  if(zoom!==1&&zoomCentro){
+    ctx.translate(zoomCentro.x,zoomCentro.y); ctx.scale(zoom,zoom);
+    ctx.translate(-zoomCentro.x,-zoomCentro.y);
+  }
+  ctx.lineCap="round"; ctx.lineJoin="round";
+  var base=clarear(cfg.cor,0),nucleo=clarear(cfg.cor,0.75);
+  var reacao=cfg.velocidade?1+(cfg.velForca/100)*Math.min(1,velAtual/1500):1;
+  var halo=Math.max(0,cfg.brilho)*cfg.halo/100;
+
+  pintarMarcas();
+
+  ctx.globalCompositeOperation="lighter";
+  var tema=TEMAS[cfg.tema]||TEMAS.neon, n=pontos.length;
+  if(tema.traco&&n>1) cauda(base,nucleo,reacao,halo);
+  if(cfg.ponta>0&&n&&(cfg.bolaParado||velAtual>=20)) bolaPonta(pontos[n-1],base,halo);
+
+  pintarRestos();
+  for(var x=0;x<explosoes.length;x++) pintarExplosao(explosoes[x],base,nucleo);
+
+  ctx.globalCompositeOperation="lighter";
+  for(var c=0;c<cliques.length;c++){
+    var k=1-cliques[c].t/0.6,raio=10+(1-k)*46;
+    ctx.strokeStyle=rgba([255,255,255],k*0.8); ctx.lineWidth=Math.max(1,4*k);
+    ctx.beginPath(); ctx.arc(cliques[c].x,cliques[c].y,raio,0,TAU); ctx.stroke();
+    ctx.strokeStyle=rgba(base,k*0.6); ctx.lineWidth=Math.max(1,9*k);
+    ctx.beginPath(); ctx.arc(cliques[c].x,cliques[c].y,raio,0,TAU); ctx.stroke();
+  }
+  ctx.globalCompositeOperation="source-over";
+  ctx.restore();
+
+  var borrao=document.getElementById("desfoque"), ligado=holofote&&cabeca;
+  if(ligado&&cfg.holofoteModo==="desfocar"){
+    borrao.classList.add("on");
+    borrao.style.setProperty("--x",cabeca.x+"px");
+    borrao.style.setProperty("--y",cabeca.y+"px");
+    borrao.style.setProperty("--r",cfg.holofoteRaio+"px");
+  } else borrao.classList.remove("on");
+  if(ligado&&cfg.holofoteModo!=="desfocar"&&cfg.holofoteForca>0){
+    ctx.fillStyle="rgba(0,0,0,"+(cfg.holofoteForca/100)+")";
+    ctx.fillRect(0,0,r.width,r.height);
+    ctx.globalCompositeOperation="destination-out";
+    var g=ctx.createRadialGradient(cabeca.x,cabeca.y,cfg.holofoteRaio*0.45,cabeca.x,cabeca.y,cfg.holofoteRaio);
+    g.addColorStop(0,"rgba(0,0,0,1)"); g.addColorStop(1,"rgba(0,0,0,0)");
+    ctx.fillStyle=g; ctx.beginPath(); ctx.arc(cabeca.x,cabeca.y,cfg.holofoteRaio,0,TAU); ctx.fill();
+    ctx.globalCompositeOperation="source-over";
+  }
+}
+
+/* ---- porte de curcomet.py: chaikin(), fita(), Rastro._cauda(), Rastro._bola() ---- */
+function chaikin(pts,voltas){
+  for(var v=0;v<voltas;v++){
+    if(pts.length<3) return pts;
+    var novo=[pts[0]];
+    for(var i=0;i<pts.length-1;i++){
+      var a=pts[i],b=pts[i+1];
+      novo.push({x:a.x*0.75+b.x*0.25,y:a.y*0.75+b.y*0.25});
+      novo.push({x:a.x*0.25+b.x*0.75,y:a.y*0.25+b.y*0.75});
+    }
+    novo.push(pts[pts.length-1]); pts=novo;
+  }
+  return pts;
+}
+/* contorno fechado único: onde o rastro se cruza o pixel é pintado uma vez só */
+function fita(pts,meias){
+  var n=pts.length,esq=[],dir=[];
+  for(var i=0;i<n;i++){
+    var p=pts[i],a=pts[i?i-1:0],b=pts[i<n-1?i+1:n-1];
+    var dx=b.x-a.x,dy=b.y-a.y,c=Math.hypot(dx,dy);
+    var nx=c>1e-6?-dy/c:0,ny=c>1e-6?dx/c:0,w=meias[i];
+    esq.push([p.x+nx*w,p.y+ny*w]); dir.push([p.x-nx*w,p.y-ny*w]);
+  }
+  var todos=esq.concat(dir.reverse());
+  ctx.beginPath(); ctx.moveTo(todos[0][0],todos[0][1]);
+  for(var j=1;j<todos.length;j++) ctx.lineTo(todos[j][0],todos[j][1]);
+  ctx.closePath();
+}
+function cauda(base,nucleo,v,halo){
+  var largura=Math.max(1,cfg.largura)*v;
+  var afunil=Math.max(0,Math.min(0.98,cfg.afunilar/100));
+  var voltas=Math.round(Math.min(3,cfg.suavizar/34));
+  var suave=voltas?chaikin(pontos,voltas):pontos,n=suave.length;
+  if(n<2) return;
+  // numa volta fechada a cabeça fica sobre a ponta e o degradê não teria direção
+  var reto=Math.hypot(suave[n-1].x-suave[0].x,suave[n-1].y-suave[0].y)>24;
+  function pintar(escala,alfa,c0){
+    var meias=[];
+    for(var i=0;i<n;i++) meias.push(Math.max(0.4,largura*(1-afunil*(1-i/(n-1)))*escala/2));
+    fita(suave,meias);
+    if(reto){
+      var g=ctx.createLinearGradient(suave[0].x,suave[0].y,suave[n-1].x,suave[n-1].y);
+      g.addColorStop(0,rgba(c0,0)); g.addColorStop(1,rgba(c0,alfa)); ctx.fillStyle=g;
+    } else ctx.fillStyle=rgba(c0,alfa*0.8);
+    ctx.fill("nonzero");
+  }
+  if(halo>0.5){
+    pintar(1+halo*2.2/Math.max(1,largura),0.10,base);
+    pintar(1+halo*1.5/Math.max(1,largura),0.16,base);
+  }
+  pintar(1,0.75,base);
+  pintar(0.42,0.85,nucleo);
+}
+function bolaPonta(c,base,halo){
+  var r=Math.max(1,cfg.ponta/2);
+  if(halo>0.5){
+    bola(c.x,c.y,r+halo*2.4/2,rgba(base,0.10));
+    bola(c.x,c.y,r+halo*1.6/2,rgba(base,0.16));
+  }
+  bola(c.x,c.y,r,rgba(base,0.85));
+  bola(c.x,c.y,r*0.45,rgba(clarear(cfg.cor,0.8),0.95));
+}
+
+function bola(x,y,r,cor){ ctx.fillStyle=cor; ctx.beginPath(); ctx.arc(x,y,r,0,TAU); ctx.fill(); }
+function linha(x1,y1,x2,y2,w,cor){ ctx.strokeStyle=cor; ctx.lineWidth=w;
+  ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.stroke(); }
+
+/* 4 — silhueta de chama: bico em cima, barriga embaixo */
+function chama(x,y,r,cor){
+  ctx.fillStyle=cor;
+  ctx.beginPath();
+  ctx.moveTo(x,y-r*1.75);
+  ctx.bezierCurveTo(x+r*0.95,y-r*0.55,x+r*0.85,y+r*0.75,x,y+r);
+  ctx.bezierCurveTo(x-r*0.85,y+r*0.75,x-r*0.95,y-r*0.55,x,y-r*1.75);
+  ctx.closePath(); ctx.fill();
+}
+
+function pintarRestos(){
+  for(var i=0;i<restos.length;i++){
+    var s=restos[i],k=s.vida/s.total;
+    ctx.globalCompositeOperation=s.aditivo===false?"source-over":"lighter";
+    var cor=s.rampa?fogoCor(k):(s.fixa?s.fixa:clarear(cfg.cor,s.tinta||0));
+    var alfa=s.aditivo===false?k*0.4:k*0.85;
+    if(s.glifo){
+      ctx.save(); ctx.translate(s.x,s.y); ctx.rotate(s.giro*(1-k)*2);
+      ctx.font=(s.r*(0.6+0.4*k)).toFixed(1)+"px Georgia, 'Segoe UI Symbol', serif";
+      ctx.textAlign="center"; ctx.textBaseline="middle";
+      ctx.fillStyle=rgba(cor,alfa); ctx.fillText(s.nota,0,0); ctx.restore();
+    } else if(s.chama){
+      chama(s.x,s.y,s.r*(0.45+0.55*k),rgba(cor,alfa*0.9));
+      chama(s.x,s.y-s.r*0.25,s.r*(0.25+0.3*k),rgba(fogoCor(Math.min(1,k+0.3)),alfa*0.8));
+    } else if(s.lasca){
+      var dir=Math.atan2(s.vy,s.vx),c=s.r*2.0;
+      linha(s.x,s.y,s.x+Math.cos(dir)*c,s.y+Math.sin(dir)*c,Math.max(1,s.r*0.5),rgba(cor,alfa));
+    } else bola(s.x,s.y,s.cresce?s.r*(1+(1-k)*1.8):s.r*(0.35+0.65*k),rgba(cor,alfa));
+  }
+  ctx.globalCompositeOperation="lighter";
+}
+
+function pintarExplosao(e,base,nucleo){
+  var k=1-e.t/e.dur;
+  ctx.globalCompositeOperation=e.def.aditivo===false?"source-over":"lighter";
+  if(e.tipo==="anel"){
+    var raio=6+(1-k)*90;
+    ctx.strokeStyle=rgba(base,k*0.55); ctx.lineWidth=Math.max(1,7*k);
+    ctx.beginPath(); ctx.arc(e.x,e.y,raio,0,TAU); ctx.stroke();
+    ctx.strokeStyle=rgba(nucleo,k*0.7); ctx.lineWidth=Math.max(1,2.2*k);
+    ctx.beginPath(); ctx.arc(e.x,e.y,raio,0,TAU); ctx.stroke();
+  } else if(e.tipo==="estrela"){
+    var dentro=5+(1-k)*16,fora=10+(1-k)*72;
+    for(var i=0;i<8;i++){
+      var ang=e.ang0+(i/8)*TAU,cx=Math.cos(ang),cy=Math.sin(ang);
+      linha(e.x+cx*dentro,e.y+cy*dentro,e.x+cx*fora,e.y+cy*fora,Math.max(1,6*k),rgba(base,k*0.5));
+      linha(e.x+cx*dentro,e.y+cy*dentro,e.x+cx*fora,e.y+cy*fora,Math.max(1,2*k),rgba(nucleo,k*0.75));
+    }
+  } else if(e.tipo==="faca"){
+    for(var g=0;g<3;g++){
+      var ag=e.ang0+g*0.58,comp=(1-k)*150,dx=Math.cos(ag),dy=Math.sin(ag);
+      var ox=e.x-dx*comp/2+(g-1)*9*dy,oy=e.y-dy*comp/2-(g-1)*9*dx;
+      linha(ox,oy,ox+dx*comp,oy+dy*comp,Math.max(1,5*k),rgba(base,k*0.5));
+      linha(ox,oy,ox+dx*comp,oy+dy*comp,Math.max(1,1.6*k),rgba(nucleo,k*0.95));
+    }
+  } else if(e.tipo==="raio"){
+    var fk=Math.pow(k,0.6);
+    bola(e.x,e.y,26*fk,rgba([200,225,255],fk*0.35));
+    var ds=e.part[0].descargas;
+    for(var q=0;q<ds.length;q++){
+      var pts=ds[q].pts;
+      for(var j=0;j<pts.length-1;j++){
+        linha(e.x+pts[j].x,e.y+pts[j].y,e.x+pts[j+1].x,e.y+pts[j+1].y,7*fk,rgba([120,170,255],fk*0.3));
+        linha(e.x+pts[j].x,e.y+pts[j].y,e.x+pts[j+1].x,e.y+pts[j+1].y,2.4*fk,rgba([240,248,255],fk*0.95));
+      }
+      for(var b=0;b<ds[q].galhos.length;b++){
+        var gg=ds[q].galhos[b];
+        linha(e.x+gg[0].x,e.y+gg[0].y,e.x+gg[1].x,e.y+gg[1].y,1.6*fk,rgba([225,238,255],fk*0.7));
+      }
+    }
+  } else if(e.tipo==="festa"){
+    for(var c2=0;c2<e.part.length;c2++){
+      var p2=e.part[c2];
+      ctx.save(); ctx.translate(e.x+p2.x,e.y+p2.y); ctx.rotate(p2.rot);
+      ctx.globalAlpha=Math.min(1,k*1.6);
+      ctx.fillStyle=p2.cor;
+      ctx.fillRect(-p2.r/2,-p2.r*p2.prop/2,p2.r,p2.r*p2.prop);
+      ctx.restore();
+    }
+    ctx.globalAlpha=1;
+  } else if(e.tipo==="tiro"){
+    if(e.t<0.14){
+      var fl=1-e.t/0.14;
+      ctx.globalCompositeOperation="lighter";
+      bola(e.x,e.y,10+28*(1-fl),rgba([255,236,190],fl*0.9));
+      ctx.globalCompositeOperation="source-over";
+    }
+    var op=Math.min(1,k*1.4);
+    for(var j2=0;j2<e.part.length;j2++){
+      var p3=e.part[j2];
+      if(p3.rachadura){
+        var cp=p3.comp*Math.min(1,e.t/0.18);
+        linha(e.x,e.y,e.x+Math.cos(p3.ang)*cp,e.y+Math.sin(p3.ang)*cp,p3.larg,rgba([26,22,20],op*0.85));
+      } else bola(e.x+p3.x,e.y+p3.y,p3.r*(0.4+0.6*k),rgba([62,54,48],op*0.6));
+    }
+    bola(e.x,e.y,7.5,rgba([18,15,14],op*0.95));
+    bola(e.x,e.y,4.2,rgba([0,0,0],op));
+    ctx.strokeStyle=rgba([120,108,98],op*0.55); ctx.lineWidth=1.6;
+    ctx.beginPath(); ctx.arc(e.x,e.y,9.5,0,TAU); ctx.stroke();
+  } else {
+    var fosco=e.def.aditivo===false;
+    for(var j3=0;j3<e.part.length;j3++){
+      var q3=e.part[j3];
+      var cor=e.tipo==="fumaca"?[150,158,170]:(q3.s>0.5?nucleo:base);
+      var raiof=e.tipo==="fumaca"?q3.r*(1+(1-k)*1.8):q3.r*(0.4+0.6*k);
+      bola(e.x+q3.x,e.y+q3.y,raiof,rgba(cor,fosco?k*0.42:k*0.85));
+    }
+  }
+  ctx.globalCompositeOperation="lighter";
+}
+
+/* ===================== anotação ===================== */
+function pintarMarcas(){
+  ctx.globalCompositeOperation="source-over";
+  for(var i=0;i<marcas.length;i++){
+    var m=marcas[i];
+    ctx.strokeStyle=m.cor; ctx.fillStyle=m.cor; ctx.lineWidth=m.w||4;
+    if(m.tipo==="caneta"||m.tipo==="marcatexto"){
+      if(m.pts.length<2) continue;
+      ctx.save();
+      if(m.tipo==="marcatexto"){ ctx.globalAlpha=0.35; ctx.lineWidth=(m.w||4)*3.2; ctx.lineCap="butt"; }
+      ctx.beginPath(); ctx.moveTo(m.pts[0].x,m.pts[0].y);
+      for(var j=1;j<m.pts.length;j++) ctx.lineTo(m.pts[j].x,m.pts[j].y);
+      ctx.stroke(); ctx.restore();
+    } else if(m.tipo==="retangulo"){
+      ctx.strokeRect(Math.min(m.x1,m.x2),Math.min(m.y1,m.y2),Math.abs(m.x2-m.x1),Math.abs(m.y2-m.y1));
+    } else if(m.tipo==="elipse"){
+      ctx.beginPath();
+      ctx.ellipse((m.x1+m.x2)/2,(m.y1+m.y2)/2,Math.abs(m.x2-m.x1)/2,Math.abs(m.y2-m.y1)/2,0,0,TAU);
+      ctx.stroke();
+    } else if(m.tipo==="linha"){
+      ctx.beginPath(); ctx.moveTo(m.x1,m.y1); ctx.lineTo(m.x2,m.y2); ctx.stroke();
+    } else if(m.tipo==="seta"){
+      var ang=Math.atan2(m.y2-m.y1,m.x2-m.x1), cab=Math.max(12,(m.w||4)*3.2);
+      ctx.beginPath(); ctx.moveTo(m.x1,m.y1); ctx.lineTo(m.x2,m.y2); ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(m.x2,m.y2);
+      ctx.lineTo(m.x2-Math.cos(ang-0.42)*cab,m.y2-Math.sin(ang-0.42)*cab);
+      ctx.lineTo(m.x2-Math.cos(ang+0.42)*cab,m.y2-Math.sin(ang+0.42)*cab);
+      ctx.closePath(); ctx.fill();
+    } else if(m.tipo==="borrar"){
+      // sem imagem por baixo não há o que borrar: o equivalente honesto é tapar
+      var bx=Math.min(m.x1,m.x2),by=Math.min(m.y1,m.y2);
+      var bw=Math.abs(m.x2-m.x1),bh=Math.abs(m.y2-m.y1);
+      var passo=Math.max(6,(m.w||4)*2);
+      ctx.save(); ctx.globalAlpha=0.92;
+      for(var gy=0;gy<bh;gy+=passo) for(var gx=0;gx<bw;gx+=passo){
+        var t=(gx/Math.max(1,bw)+gy/Math.max(1,bh))/2;
+        ctx.fillStyle="rgb("+Math.round(40+t*60)+","+Math.round(44+t*60)+","+Math.round(52+t*60)+")";
+        ctx.fillRect(bx+gx,by+gy,passo-1,passo-1);
+      }
+      ctx.restore();
+    } else if(m.tipo==="texto"){
+      ctx.font="700 "+Math.max(14,(m.w||4)*4.5)+"px "+getComputedStyle(document.body).fontFamily;
+      ctx.textBaseline="top";
+      ctx.lineWidth=4; ctx.strokeStyle="rgba(0,0,0,.6)";
+      ctx.strokeText(m.txt,m.x1,m.y1); ctx.fillText(m.txt,m.x1,m.y1);
+    } else if(m.tipo==="passo"){
+      var R=17;
+      ctx.beginPath(); ctx.arc(m.x1,m.y1,R,0,TAU); ctx.fill();
+      ctx.strokeStyle="rgba(255,255,255,.9)"; ctx.lineWidth=2.5; ctx.stroke();
+      ctx.fillStyle="#fff"; ctx.font="700 18px "+getComputedStyle(document.body).fontFamily;
+      ctx.textAlign="center"; ctx.textBaseline="middle";
+      ctx.fillText(String(m.n),m.x1,m.y1+1);
+      ctx.textAlign="start";
+    }
+  }
+}
+
+/* ===================== cursores ===================== */
+var SETA="M5 3 L5 25 L11 19.5 L14.8 27.5 L18.6 25.7 L14.9 18 L23 17.2 Z";
+var RABO="M5 14.5 L5 25 L11 19.5 Z";
+var SETA_S="M5 3 L5 24.5 L10.8 18.9 L22.5 17.2 Z";
+var RABO_S="M5 14 L5 24.5 L10.8 18.9 Z";
+var ESTILOS={
+  flat:{nome:"Flat",desc:"uma cor cheia, contorno fino"},
+  contorno:{nome:"Contorno",desc:"só traço, o mais leve"},
+  duotone:{nome:"Duotone",desc:"corpo escuro, realce no rabo"},
+  relevo:{nome:"Relevo",desc:"degradê suave e sombra"},
+  neon:{nome:"Neon",desc:"brilho igual ao do rastro"},
+  "flat-s":{nome:"Flat sem perninha",desc:"cor cheia, com sombra",base:"flat",sp:true},
+  "contorno-s":{nome:"Contorno sem perninha",desc:"só traço, com sombra",base:"contorno",sp:true},
+  "duotone-s":{nome:"Duotone sem perninha",desc:"realce no rabo, com sombra",base:"duotone",sp:true},
+  "relevo-s":{nome:"Relevo sem perninha",desc:"degradê e sombra projetada",base:"relevo",sp:true}
+};
+function cursorSvg(chave,papel,cor,id){
+  var info=ESTILOS[chave]||{},estilo=info.base||chave,sp=!!info.sp;
+  var SV=sp?SETA_S:SETA, RB=sp?RABO_S:RABO;
+  var escuro="#1b1f27",claro="#f2f5fa",d="",corpo="";
+  if(estilo==="relevo") d='<defs><linearGradient id="g'+id+'" x1="0" y1="0" x2="0.7" y2="1">'+
+    '<stop offset="0" stop-color="'+claro+'"/><stop offset="1" stop-color="#9aa4b4"/></linearGradient>'+
+    '<linearGradient id="a'+id+'" x1="0" y1="0" x2="1" y2="1">'+
+    '<stop offset="0" stop-color="'+cor+'"/><stop offset="1" stop-color="'+cor+'" stop-opacity="0.45"/></linearGradient>'+
+    '<filter id="s'+id+'" x="-40%" y="-40%" width="200%" height="200%">'+
+    '<feDropShadow dx="1.1" dy="1.6" stdDeviation="1.1" flood-color="#000" flood-opacity="0.55"/></filter></defs>';
+  if(estilo==="neon") d='<defs><filter id="n'+id+'" x="-60%" y="-60%" width="220%" height="220%">'+
+    '<feGaussianBlur stdDeviation="1.8" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="b"/>'+
+    '<feMergeNode in="SourceGraphic"/></feMerge></filter></defs>';
+  if(sp&&estilo!=="relevo") d+='<defs><filter id="d'+id+'" x="-40%" y="-40%" width="200%" height="200%">'+
+    '<feDropShadow dx="1" dy="1.5" stdDeviation="1" flood-color="#000" flood-opacity="0.5"/></filter></defs>';
+  var abre=(sp&&estilo!=="relevo")?'<g filter="url(#d'+id+')">':'',fecha=abre?'</g>':'';
+  if(papel==="seta"){
+    if(estilo==="flat") corpo='<path d="'+SV+'" fill="'+cor+'" stroke="'+escuro+'" stroke-width="1.2" stroke-linejoin="round"/>';
+    else if(estilo==="contorno") corpo='<path d="'+SV+'" fill="none" stroke="'+cor+'" stroke-width="2" stroke-linejoin="round"/>';
+    else if(estilo==="duotone") corpo='<path d="'+SV+'" fill="'+escuro+'" stroke="'+claro+'" stroke-width="1.3" stroke-linejoin="round"/><path d="'+RB+'" fill="'+cor+'"/>';
+    else if(estilo==="relevo") corpo='<g filter="url(#s'+id+')"><path d="'+SV+'" fill="url(#g'+id+')" stroke="'+escuro+'" stroke-width="1" stroke-linejoin="round"/><path d="'+RB+'" fill="url(#a'+id+')"/></g>';
+    else corpo='<g filter="url(#n'+id+')"><path d="'+SV+'" fill="none" stroke="'+cor+'" stroke-width="2.2" stroke-linejoin="round"/></g><path d="'+SV+'" fill="none" stroke="#fff" stroke-width="0.9" stroke-linejoin="round"/>';
+    corpo=abre+corpo+fecha;
+  } else {
+    var anel=estilo==="contorno"?"none":(estilo==="duotone"?escuro:"#2a2f3a");
+    var arco='<path class="gira" d="M16 6 A10 10 0 0 1 26 16" fill="none" stroke="'+cor+'" stroke-width="3.4" stroke-linecap="round"/>';
+    if(estilo==="relevo") corpo='<g filter="url(#s'+id+')"><circle cx="16" cy="16" r="10" fill="none" stroke="url(#g'+id+')" stroke-width="3.4"/>'+arco+'</g>';
+    else if(estilo==="neon") corpo='<circle cx="16" cy="16" r="10" fill="none" stroke="#2a2f3a" stroke-width="3.4"/><g filter="url(#n'+id+')">'+arco+'</g>';
+    else corpo='<circle cx="16" cy="16" r="10" fill="none" stroke="'+anel+'" stroke-width="3.4"/>'+arco;
+  }
+  return '<svg width="54" height="54" viewBox="0 0 32 32" aria-hidden="true">'+d+corpo+'</svg>';
+}
+var caixaEstilos=document.getElementById("estilos");
+function montarEstilos(){
+  caixaEstilos.innerHTML=""; var i=0;
+  Object.keys(ESTILOS).forEach(function(ch){
+    var e=ESTILOS[ch],id=(i++)+"-"+ch,b=document.createElement("button");
+    b.className="estilo"; b.type="button";
+    b.setAttribute("aria-pressed",cfg.cursor===ch?"true":"false");
+    b.innerHTML='<div class="amostras">'+cursorSvg(ch,"seta",cfg.cor,id+"s")+cursorSvg(ch,"ocupado",cfg.cor,id+"o")+
+      '</div><b>'+e.nome+'</b><span>'+e.desc+'</span>';
+    b.addEventListener("click",function(){ cfg.cursor=ch; montarEstilos(); });
+    caixaEstilos.appendChild(b);
+  });
+}
+
+/* ===================== controles ===================== */
+function paleta(caixa,chave){
+  PALETA.forEach(function(hex){
+    var b=document.createElement("button"); b.type="button"; b.style.background=hex;
+    b.setAttribute("aria-label","Cor "+hex); b.dataset.hex=hex;
+    b.addEventListener("click",function(){ cfg[chave]=hex; if(chave==="cor"){cfg.corSistema=false;seletor.value=hex;} sincronizar(); });
+    caixa.appendChild(b);
+  });
+}
+var cores=document.getElementById("cores"); paleta(cores,"cor");
+var seletor=document.createElement("input"); seletor.type="color";
+seletor.setAttribute("aria-label","Outra cor do rastro");
+seletor.addEventListener("input",function(){ cfg.cor=seletor.value; cfg.corSistema=false; sincronizar(); });
+cores.appendChild(seletor);
+
+var coresAnot=document.getElementById("coresAnotacao"); paleta(coresAnot,"anotacaoCor");
+var seletorAnot=document.createElement("input"); seletorAnot.type="color";
+seletorAnot.setAttribute("aria-label","Outra cor de anotação");
+seletorAnot.addEventListener("input",function(){ cfg.anotacaoCor=seletorAnot.value; sincronizar(); });
+coresAnot.appendChild(seletorAnot);
+
+function chips(id,tabela,chave){
+  var caixa=document.getElementById(id);
+  Object.keys(tabela).forEach(function(ch){
+    var b=document.createElement("button"); b.type="button";
+    b.textContent=tabela[ch].nome; b.dataset.valor=ch;
+    b.addEventListener("click",function(){ cfg[chave]=ch; if(chave==="tema") restos=[]; sincronizar(); });
+    caixa.appendChild(b);
+  });
+  return caixa;
+}
+var caixaTemas=chips("temas",TEMAS,"tema");
+var caixaEfeitos=chips("efeitos",EFEITOS,"explosao");
+var MODOS_HOLOFOTE={escurecer:{nome:"Escurecer"},desfocar:{nome:"Desfocar"}};
+var caixaHolofote=chips("holofoteModo",MODOS_HOLOFOTE,"holofoteModo");
+
+/* barra de ferramentas de anotação */
+var barra=document.getElementById("barra");
+Object.keys(FERRAMENTAS).forEach(function(ch){
+  var b=document.createElement("button"); b.type="button"; b.textContent=FERRAMENTAS[ch].nome;
+  b.dataset.ferramenta=ch;
+  b.addEventListener("click",function(){ ferramenta=ch; sincronizar(); });
+  barra.appendChild(b);
+});
+var sep=document.createElement("div"); sep.className="sep"; barra.appendChild(sep);
+["Desfazer","Limpar","Zoom"].forEach(function(rot){
+  var b=document.createElement("button"); b.type="button"; b.textContent=rot;
+  b.id="b-"+rot.toLowerCase();
+  barra.appendChild(b);
+});
+document.getElementById("b-desfazer").addEventListener("click",function(){ marcas.pop(); });
+document.getElementById("b-limpar").addEventListener("click",function(){
+  marcas=[]; desenhando=null; restos=[]; explosoes=[]; cliques=[]; passoN=1;
+});
+document.getElementById("b-zoom").addEventListener("click",function(){
+  if(zoom!==1){ zoom=1; zoomCentro=null; }
+  else { zoom=cfg.zoomNivel/100; zoomCentro=cabeca?{x:cabeca.x,y:cabeca.y}:{x:tela.clientWidth/2,y:tela.clientHeight/2}; }
+  this.setAttribute("aria-pressed",zoom!==1?"true":"false");
+});
+
+var campos={
+  largura:{d:1,f:function(v){return v+" px";}},
+  comprimento:{d:1,f:function(v){return String(v);}},
+  brilho:{d:1,f:function(v){return v+" px";}},
+  halo:{d:1,f:function(v){return v===0?"sem halo":v+" %";}},
+  ponta:{d:1,f:function(v){return v===0?"sem bola":v+" px";}},
+  permanencia:{d:100,f:function(v){return v.toFixed(2)+" s";}},
+  afunilar:{d:1,f:function(v){return v+" %";}},
+  seguir:{d:100,f:function(v){return v.toFixed(2);}},
+  suavizar:{d:1,f:function(v){return v+" %";}},
+  velForca:{d:1,f:function(v){return v+" %";}},
+  canetaLargura:{d:1,f:function(v){return v+" px";}},
+  holofoteForca:{d:1,f:function(v){return v===0?"desligado":v+" %";}},
+  holofoteRaio:{d:1,f:function(v){return v+" px";}},
+  zoomNivel:{d:100,f:function(v){return v.toFixed(1)+"×";}},
+  intervaloMin:{d:1,f:function(v){return v+" min";}}
+};
+Object.keys(campos).forEach(function(k){
+  var el=document.getElementById(k);
+  el.addEventListener("input",function(){
+    cfg[k]=campos[k].d>1?el.value/campos[k].d:Number(el.value);
+    if(k==="zoomNivel"&&zoom!==1) zoom=cfg.zoomNivel/100;
+    sincronizar();
+  });
+});
+["bolaParado","velocidade","destaqueClique","pausarTelaCheia"].forEach(function(k){
+  document.getElementById(k).addEventListener("change",function(e){ cfg[k]=e.target.checked; });
+});
+document.getElementById("corSistema").addEventListener("change",function(e){
+  cfg.corSistema=e.target.checked;
+  if(!cfg.corSistema) return;
+  var s=document.createElement("span"); s.style.color="AccentColor"; s.style.display="none";
+  document.body.appendChild(s); var lida=getComputedStyle(s).color; s.remove();
+  var m=lida&&lida.match(/\d+/g);
+  if(m&&m.length>=3){
+    cfg.cor="#"+[m[0],m[1],m[2]].map(function(x){return ("0"+Number(x).toString(16)).slice(-2);}).join("");
+    seletor.value=cfg.cor;
+  } else { alert("Este navegador não expõe a cor de destaque do sistema. No aplicativo essa leitura vem do registro do Windows."); cfg.corSistema=false; }
+  sincronizar();
+});
+
+/* perfis */
+function perfisSalvos(){ try{ return JSON.parse(localStorage.getItem("cometa.perfis")||"{}"); }catch(e){ return {}; } }
+function gravarPerfis(p){ try{ localStorage.setItem("cometa.perfis",JSON.stringify(p)); }catch(e){} }
+var caixaPerfis=document.getElementById("perfis");
+function montarPerfis(){
+  caixaPerfis.innerHTML="";
+  var todos=Object.assign({},PERFIS_FIXOS,perfisSalvos());
+  Object.keys(todos).forEach(function(nome){
+    var b=document.createElement("button"); b.type="button"; b.textContent=nome;
+    b.addEventListener("click",function(){
+      cfg=Object.assign({},PADRAO,todos[nome]); seletor.value=cfg.cor; restos=[]; sincronizar();
+    });
+    caixaPerfis.appendChild(b);
+  });
+}
+document.getElementById("salvar-perfil").addEventListener("click",function(){
+  var nome=prompt("Nome do perfil:"); if(!nome) return;
+  var p=perfisSalvos(); p[nome]=Object.assign({},cfg); gravarPerfis(p); montarPerfis();
+});
+document.getElementById("apagar-perfil").addEventListener("click",function(){
+  var nome=prompt("Apagar qual perfil salvo?"); if(!nome) return;
+  var p=perfisSalvos();
+  if(!(nome in p)){ alert("Não há perfil salvo com esse nome. Trabalho e Apresentação são fixos."); return; }
+  delete p[nome]; gravarPerfis(p); montarPerfis();
+});
+
+/* botões do palco */
+document.getElementById("b-fundo").addEventListener("click",function(){
+  palco.classList.toggle("claro");
+  this.textContent=palco.classList.contains("claro")?"Fundo escuro":"Fundo claro";
+});
+document.getElementById("b-holofote").addEventListener("click",function(){
+  holofote=!holofote; this.setAttribute("aria-pressed",holofote?"true":"false");
+});
+document.getElementById("b-intervalo").addEventListener("click",function(){
+  if(intervaloFim){ intervaloFim=0; document.getElementById("cronometro").classList.remove("on"); }
+  else intervaloFim=Date.now()+cfg.intervaloMin*60000;
+  this.setAttribute("aria-pressed",intervaloFim?"true":"false");
+});
+
+var gravador=null,pedacos=[];
+document.getElementById("b-gravar").addEventListener("click",function(){
+  var btn=this;
+  if(gravador&&gravador.state==="recording"){ gravador.stop(); return; }
+  if(!tela.captureStream||typeof MediaRecorder==="undefined"){
+    alert("Este navegador não grava canvas."); return;
+  }
+  try{ pedacos=[]; gravador=new MediaRecorder(tela.captureStream(60),{mimeType:"video/webm"}); }
+  catch(e){ alert("Não foi possível iniciar a gravação: "+e.message); return; }
+  gravador.ondataavailable=function(ev){ if(ev.data.size) pedacos.push(ev.data); };
+  gravador.onstop=function(){
+    btn.textContent="Gravar"; btn.setAttribute("aria-pressed","false");
+    var cx=document.getElementById("saida-video"); cx.innerHTML="";
+    var v=document.createElement("video"); v.controls=true;
+    v.src=URL.createObjectURL(new Blob(pedacos,{type:"video/webm"}));
+    cx.appendChild(v); v.scrollIntoView({behavior:"smooth",block:"center"});
+  };
+  gravador.start(); btn.textContent="Parar"; btn.setAttribute("aria-pressed","true");
+});
+
+function sincronizar(){
+  Object.keys(campos).forEach(function(k){
+    var el=document.getElementById(k);
+    el.value=Math.round(cfg[k]*campos[k].d);
+    document.getElementById("o-"+k).textContent=campos[k].f(cfg[k]);
+  });
+  ["bolaParado","velocidade","destaqueClique","pausarTelaCheia","corSistema"].forEach(function(k){
+    document.getElementById(k).checked=!!cfg[k];
+  });
+  seletorAnot.value=cfg.anotacaoCor;
+  var rc="rgb("+clarear(cfg.cor,0).join(", ")+")", ra="rgb("+clarear(cfg.anotacaoCor,0).join(", ")+")";
+  Array.prototype.forEach.call(cores.querySelectorAll("button"),function(b){
+    b.setAttribute("aria-pressed",b.style.background===rc?"true":"false"); });
+  Array.prototype.forEach.call(coresAnot.querySelectorAll("button"),function(b){
+    b.setAttribute("aria-pressed",b.style.background===ra?"true":"false"); });
+  Array.prototype.forEach.call(caixaTemas.children,function(b){
+    b.setAttribute("aria-pressed",b.dataset.valor===cfg.tema?"true":"false"); });
+  Array.prototype.forEach.call(caixaEfeitos.children,function(b){
+    b.setAttribute("aria-pressed",b.dataset.valor===cfg.explosao?"true":"false"); });
+  Array.prototype.forEach.call(caixaHolofote.children,function(b){
+    b.setAttribute("aria-pressed",b.dataset.valor===cfg.holofoteModo?"true":"false"); });
+  Array.prototype.forEach.call(barra.children,function(b){
+    if(b.dataset.ferramenta) b.setAttribute("aria-pressed",b.dataset.ferramenta===ferramenta?"true":"false"); });
+  montarEstilos();
+}
+
+document.getElementById("restaurar").addEventListener("click",function(){
+  cfg=Object.assign({},PADRAO); seletor.value=cfg.cor; restos=[]; sincronizar();
+});
+document.getElementById("copiar").addEventListener("click",function(){
+  var ordem=["cor","largura","comprimento","brilho","halo","ponta","bolaParado","permanencia",
+    "afunilar","seguir","suavizar","velocidade","velForca","tema","explosao","cursor","anotacaoCor",
+    "canetaLargura","destaqueClique","holofoteModo","holofoteForca","holofoteRaio",
+    "zoomNivel","intervaloMin","pausarTelaCheia"];
+  var linhas=ordem.map(function(k){
+    var v=cfg[k];
+    if(typeof v==="boolean") v=v?"True":"False";
+    else if(typeof v==="string") v='"'+v+'"';
+    else if(k==="permanencia"||k==="seguir"||k==="zoomNivel") v=Number(v).toFixed(2);
+    return '    "'+k+'": '+v+',';
+  });
+  var txt="PADRAO = {\n"+linhas.join("\n")+'\n    "ligado": True,\n}';
+  var saida=document.getElementById("saida"); saida.textContent=txt; saida.hidden=false;
+  var btn=this;
+  function pronto(m){ btn.textContent=m; setTimeout(function(){ btn.textContent="Copiar valores"; },1800); }
+  if(navigator.clipboard&&navigator.clipboard.writeText){
+    navigator.clipboard.writeText(txt).then(function(){ pronto("Copiado"); }).catch(function(){ pronto("Veja abaixo"); });
+  } else pronto("Veja abaixo");
+});
+
+/* atalhos */
+var perfilAtual=null;
+document.addEventListener("keydown",function(e){
+  var t=e.target,tag=t&&t.tagName;
+  if(tag==="INPUT"||tag==="SELECT"||tag==="TEXTAREA"||(t&&t.isContentEditable)) return;
+  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="z"){ e.preventDefault(); marcas.pop(); return; }
+  if(e.ctrlKey||e.altKey||e.metaKey) return;
+  var k=e.key.toLowerCase();
+  var ferr={c:"caneta",s:"seta",r:"retangulo",t:"texto",n:"passo",e:"elipse",m:"marcatexto",b:"borracha"}[k];
+  if(ferr){ e.preventDefault(); ferramenta=ferr; sincronizar(); return; }
+  var bot={h:"b-holofote",l:"b-limpar",g:"b-gravar",f:"b-fundo",z:"b-zoom",i:"b-intervalo"}[k];
+  if(bot){ e.preventDefault(); document.getElementById(bot).click(); return; }
+  if(k==="p"){
+    e.preventDefault();
+    perfilAtual=perfilAtual==="Apresentação"?"Trabalho":"Apresentação";
+    cfg=Object.assign({},PADRAO,PERFIS_FIXOS[perfilAtual]); seletor.value=cfg.cor; restos=[]; sincronizar();
+    return;
+  }
+  if(e.key==="Escape"){
+    e.preventDefault();
+    ferramenta="nenhuma";
+    if(holofote) document.getElementById("b-holofote").click();
+    if(zoom!==1) document.getElementById("b-zoom").click();
+    if(intervaloFim) document.getElementById("b-intervalo").click();
+    if(gravador&&gravador.state==="recording") gravador.stop();
+    sincronizar();
+  }
+});
+
+seletor.value=PADRAO.cor;
+montarPerfis();
+sincronizar();
+requestAnimationFrame(quadro);
+</script>
