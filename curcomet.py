@@ -24,7 +24,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QColorDialog, QComboBox,
                                QVBoxLayout, QWidget)
 
 APP = "CurComet"
-VERSAO = "2.0.0"
+VERSAO = "2.0.1"
 CONFIG = Path.home() / ".curcomet.json"
 
 PALETA = ["#b4ff39", "#3ad6ff", "#ff4fd8", "#ffb020", "#8b5cff", "#ff3b47", "#ffffff"]
@@ -112,12 +112,42 @@ def tela_cheia_ativa():
     try:
         import ctypes
         estado = ctypes.c_int(0)
-        if ctypes.windll.shell32.SHQueryUserNotificationState(ctypes.byref(estado)) != 0:
-            return False
-        # 2 = QUNS_BUSY, 3 = D3D em tela cheia, 4 = modo apresentação
-        return estado.value in (2, 3, 4)
+        if ctypes.windll.shell32.SHQueryUserNotificationState(ctypes.byref(estado)) == 0:
+            # 3 = D3D em tela cheia, 4 = modo apresentação. O 2 (QUNS_BUSY) fica de
+            # fora: a própria camada do rastro, no topo e do tamanho da tela, o dispara.
+            if estado.value in (3, 4):
+                return True
+        return janela_em_foco_cobre_monitor()
     except Exception:
         return False
+
+
+def janela_em_foco_cobre_monitor():
+    """Jogo sem borda, vídeo em F11: a janela em foco ocupa o monitor inteiro."""
+    import ctypes
+    import ctypes.wintypes as wt
+    u = ctypes.windll.user32
+    h = u.GetForegroundWindow()
+    if not h:
+        return False
+    classe = ctypes.create_unicode_buffer(64)
+    u.GetClassNameW(h, classe, 64)
+    if classe.value in ("Progman", "WorkerW"):  # área de trabalho também cobre a tela
+        return False
+
+    class MONITORINFO(ctypes.Structure):
+        _fields_ = [("cbSize", wt.DWORD), ("rcMonitor", wt.RECT),
+                    ("rcWork", wt.RECT), ("dwFlags", wt.DWORD)]
+
+    r = wt.RECT()
+    u.GetWindowRect(h, ctypes.byref(r))
+    mi = MONITORINFO()
+    mi.cbSize = ctypes.sizeof(MONITORINFO)
+    u.MonitorFromWindow.restype = wt.HMONITOR
+    if not u.GetMonitorInfoW(u.MonitorFromWindow(h, 2), ctypes.byref(mi)):  # 2 = o mais próximo
+        return False
+    m = mi.rcMonitor
+    return r.left <= m.left and r.top <= m.top and r.right >= m.right and r.bottom >= m.bottom
 
 
 def iniciar_com_windows(ligado):
