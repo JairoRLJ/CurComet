@@ -50,7 +50,7 @@ NeonTrail nem dos cursores dele. Mantenha assim.
   mesmo número e envie a tag. O workflow compila e anexa `CurComet.exe` a um Release.
   Commit sem tag não gera `.exe`.
 - Releases publicados: `v1.0.0` (Cometa.exe, versão 1), `v2.0.0` (com o defeito da
-  pausa, ver abaixo), `v2.0.1` (com o defeito do WhatsApp), `v2.1.0`, `v2.1.1`, `v2.2.0` (atual, gestos, 2026-12-04).
+  pausa, ver abaixo), `v2.0.1` (com o defeito do WhatsApp), `v2.1.0`, `v2.1.1`, `v2.2.0` (gestos), `v2.3.0` (atual, 2026-12-04, primeiro com `.exe` chamado `CurComet-<versão>-Windows.exe`).
 - Não existe `gh` instalado nesta máquina; o estado dos builds se lê pela API pública
   (`api.github.com/repos/JairoRLJ/CurComet/actions/runs`).
 
@@ -335,7 +335,7 @@ perigo de travar o mouse da máquina se a função de retorno demorar.
 
 ### Lista do Jairo de 2026-12-04 — feita na 2.3.0 (2026-12-04), detalhes abaixo
 
-Estado da 2.3.0 (no `main`):
+Estado da 2.3.0 (publicada em 2026-12-04):
 - Testado com cópia do código e Qt de verdade (`teste_230.py` no scratchpad, 16 casos +
   folha de imagens conferida a olho): ar/fogo/Zzz por estilo de cursor, Zzz desliga o
   fluxo, opacidade, degradês preto-branco e personalizado, os 6 temas montam,
