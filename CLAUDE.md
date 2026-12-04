@@ -359,6 +359,9 @@ perigo de travar o mouse da máquina se a função de retorno demorar.
    botões coloridos em degradê.
 8. **Reorganizar a janela de ajustes** em grupos, como o protótipo (traço, cor,
    movimento…).
+9. **Nome do `.exe` com sistema e versão** no Release (hoje é só `CurComet.exe`), ex.
+   `CurComet-2.2.0-Windows.exe`. Muda no `.github/workflows/build.yml`. Armadilha: se o
+   item 2 for feito, a busca do arquivo no `releases/latest` tem que usar o nome novo.
 
 O **modo apresentação** (holofote, zoom, anotações, intervalo, gravação) saiu deste
 projeto: vai ser outro. O protótipo continua com essa parte, como referência.
