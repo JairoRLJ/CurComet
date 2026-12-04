@@ -24,6 +24,25 @@ pythonw curcomet.py
 
 `pythonw` em vez de `python` evita a janela preta de console atrás do programa.
 
+## O que mudou na versão 2.3
+
+- **Janela de ajustes reorganizada** em grupos (Cor do rastro, Traço, Movimento…), com as
+  abas Rastro, Efeitos, Atalhos e gestos, e Sistema.
+- **Aparência do aplicativo:** Do Windows, Claro, Escuro, Claro/Escuro translúcido e
+  Escuro com botões em degradê (nas cores do rastro).
+- **Opacidade** do rastro (deixa tudo mais transparente).
+- **Degradês novos:** Floresta, Ouro, Algodão-doce, Gelo, Arco-íris e Preto ao branco,
+  e **Personalizado…**, com duas cores à sua escolha.
+- **Rastros novos:** Penas e Folhas.
+- **Cliques novos:** bola de futebol e bola de basquete batendo na tela, e um cogumelo
+  pulando.
+- **Enfeites do cursor:** com um estilo de cursor do CurComet, sai ar de foguete pelo
+  contorno (ou fogo, nos cursores sem perninha), mesmo parado. Depois de 30 s parado
+  aparece um Zzz, e o ar/fogo para. Os dois podem ser desligados na aba Efeitos.
+- **Atualização pelo app:** em Sistema → Atualizações. Também procura sozinho ao abrir.
+  Baixa a versão nova, fecha e abre de novo.
+- O `.exe` do Release agora se chama `CurComet-<versão>-Windows.exe`.
+
 ## O que mudou na versão 2.2
 
 - **Gestos com Ctrl:** segure o Ctrl, desenhe com o mouse e solte.

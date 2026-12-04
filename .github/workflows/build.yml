@@ -15,7 +15,7 @@ jobs:
         include:
           - os: windows-latest
             nome: CurComet-windows-x64
-            artefato: dist/CurComet.exe
+            artefato: dist/CurComet-*-Windows.exe
 
     runs-on: ${{ matrix.os }}
     steps:
@@ -33,9 +33,16 @@ jobs:
           pyinstaller --onefile --windowed --name CurComet
           --icon curcomet.ico curcomet.py
 
+      - name: Dar ao .exe o nome com versão e sistema
+        shell: bash
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          [[ "$GITHUB_REF" == refs/tags/v* ]] || v="dev"
+          mv dist/CurComet.exe "dist/CurComet-$v-Windows.exe"
+
       - name: Conferir que o binário saiu
         shell: bash
-        run: test -s "${{ matrix.artefato }}"
+        run: test -s ${{ matrix.artefato }}
 
       - uses: actions/upload-artifact@v4
         with:

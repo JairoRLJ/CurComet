@@ -7,24 +7,28 @@ Fechar a janela de ajustes deixa o rastro rodando; o ícone fica na bandeja.
 import json
 import math
 import random
+import re
 import sys
+import threading
 import time
 from collections import deque
 from pathlib import Path
 
-from PySide6.QtCore import (QAbstractNativeEventFilter, QPoint, QPointF, QRect, QRectF,
-                            QSize, Qt, QTimer)
+from PySide6.QtCore import (QAbstractNativeEventFilter, QObject, QPoint, QPointF, QRect,
+                            QRectF, QSize, Qt, QTimer, Signal)
 from PySide6.QtGui import (QAction, QColor, QCursor, QGuiApplication, QIcon, QImage,
                            QKeySequence, QLinearGradient, QPainter, QPainterPath,
                            QPen, QPixmap, QPolygonF)
 from PySide6.QtWidgets import (QApplication, QCheckBox, QColorDialog, QComboBox,
-                               QDialog, QGridLayout, QHBoxLayout, QInputDialog,
+                               QDialog, QFrame, QGridLayout, QGroupBox, QHBoxLayout,
+                               QInputDialog, QScrollArea,
                                QLabel, QLineEdit, QMenu, QMessageBox, QPushButton, QSlider,
                                QSystemTrayIcon, QTabWidget, QTextBrowser,
                                QVBoxLayout, QWidget)
 
 APP = "CurComet"
-VERSAO = "2.2.0"
+VERSAO = "2.3.0"
+REPO = "JairoRLJ/CurComet"
 CONFIG = Path.home() / ".curcomet.json"
 
 # Degradês: cada um anda num arco curto do círculo de cores (cores análogas),
@@ -36,7 +40,14 @@ PALETAS = {
     "Lavanda": ["#5b5cff", "#8b5cff", "#ff4fd8"],
     "Brasa": ["#ff3b47", "#ff6a2b", "#ffb020"],
     "Menta": ["#2bd98a", "#7ff2c4", "#e6fff5"],
+    "Floresta": ["#1f7a3a", "#2bd98a", "#b4ff39"],
+    "Ouro": ["#a0620a", "#ffb020", "#fff1a8"],
+    "Algodão-doce": ["#ff9ad5", "#c59bff", "#8fd3ff"],
+    "Gelo": ["#4f8dff", "#9fd0ff", "#ffffff"],
+    "Arco-íris": ["#ff3b47", "#ffb020", "#b4ff39", "#3ad6ff", "#8b5cff"],
+    "Preto ao branco": ["#000000", "#7a7a7a", "#ffffff"],
 }
+PROPRIO = "Personalizado"  # degradê de duas cores escolhidas pelo usuário (degradeProprio)
 
 PALETA = ["#b4ff39", "#3ad6ff", "#ff4fd8", "#ffb020", "#8b5cff", "#ff3b47", "#ffffff"]
 
@@ -67,6 +78,12 @@ PADRAO = {
     "perfis": {},
     "gestosLigados": True,  # desenhar com o Ctrl apertado dispara uma ação
     "gestos": {"horario": "F5", "antihorario": "Alt+Left", "z": "Ctrl+Z"},
+    "opacidade": 100,       # % do rastro inteiro (menos = mais transparente)
+    "degradeProprio": ["#ff4fd8", "#3ad6ff"],
+    "fluxo": True,          # ar/fogo de foguete em volta dos cursores do app
+    "zzz": True,            # Zzz saindo do cursor parado há mais de 30 s
+    "temaApp": "sistema",   # aparência da janela de ajustes (TEMAS_APP)
+    "procurarAtualizacao": True,
 }
 
 ACOES = {"ligar": "Ligar/desligar o rastro"}
@@ -94,6 +111,9 @@ def carregar():
     for k, v in gravado.items():
         if k in ("atalhos", "perfis", "gestos") and isinstance(v, dict):
             s[k].update(v)
+        elif k == "degradeProprio" and not (isinstance(v, list) and len(v) == 2
+                                            and all(QColor.isValidColorName(c) for c in v)):
+            continue  # arquivo editado à mão com cor inválida: fica o padrão
         elif k in s:
             s[k] = v
     return s
@@ -280,7 +300,14 @@ TEMAS = {
               "g": 160, "r": (0.6, 1.5), "aditivo": True, "tinta": 0.3},
     "poeira": {"nome": "Poeira", "traco": True, "taxa": 18, "vida": (0.6, 1.5),
                "vel": (10, 45), "g": 8, "r": (1, 2.6), "aditivo": True, "tinta": 0.4},
+    "penas": {"nome": "Penas", "traco": False, "taxa": 18, "vida": (1.3, 2.4), "vel": (8, 34),
+              "g": 30, "r": (6, 10), "aditivo": False, "forma": "pena", "viesY": -22,
+              "arraste": 0.96, "tremor": 22},
+    "folhas": {"nome": "Folhas", "traco": False, "taxa": 18, "vida": (1.3, 2.4), "vel": (8, 40),
+               "g": 55, "r": (6, 10), "aditivo": False, "forma": "folha", "viesY": -26,
+               "arraste": 0.96, "tremor": 24},
 }
+FOLHAS = ["#7cb342", "#c0ca33", "#f9a825", "#ef6c00", "#d84315"]
 
 # rampa de brasa: branco-amarelo ao nascer, vermelho escuro ao morrer
 BRASA = [(0, (64, 12, 6)), (0.28, (206, 54, 14)), (0.58, (255, 158, 38)),
@@ -335,6 +362,9 @@ class Particula:
         self.t = t
         self.nota = random.choice(NOTAS)
         self.giro = (random.random() - 0.5) * 0.6
+        self.ang = random.uniform(0, math.tau)     # penas e folhas giram enquanto caem
+        self.vang = random.uniform(-2.0, 2.0)
+        self.tom = random.choice(FOLHAS)
 
     def passo(self, dt):
         ar = self.t.get("arraste", 0.98)
@@ -345,6 +375,7 @@ class Particula:
         self.vy += self.t["g"] * dt
         self.vx *= ar
         self.vy *= ar
+        self.ang += self.vang * dt
         self.vida -= dt
         return self.vida > 0
 
@@ -370,6 +401,26 @@ class Particula:
             p.setFont(f)
             p.setPen(rgba(base, alfa))
             p.drawText(QRect(-40, -40, 80, 80), Qt.AlignCenter, self.nota)
+            p.restore()
+        elif t.get("forma"):
+            r = self.r
+            p.save()
+            p.translate(self.x, self.y)
+            p.rotate(math.degrees(self.ang + 0.5 * math.sin(self.vida * 3)))
+            p.setOpacity(p.opacity() * min(1.0, k * 1.8))
+            if t["forma"] == "pena":
+                c = QPainterPath(QPointF(0, -r))
+                c.cubicTo(r * 0.45, -r * 0.5, r * 0.4, r * 0.6, 0, r)
+                c.cubicTo(-r * 0.35, r * 0.5, -r * 0.45, -r * 0.5, 0, -r)
+                p.fillPath(c, rgba(clarear(cor, 0.82), 0.9))
+                traco(p, 0, -r * 0.85, 0, r * 1.3, 0.8, rgba((120, 112, 100), 0.8))
+            else:
+                c = QPainterPath(QPointF(0, -r))
+                c.quadTo(r * 0.8, 0, 0, r)
+                c.quadTo(-r * 0.8, 0, 0, -r)
+                p.fillPath(c, QColor(self.tom))
+                escuro = QColor(self.tom).darker(150)
+                traco(p, 0, -r * 0.8, 0, r * 1.25, 0.9, escuro)
             p.restore()
         elif t.get("chama"):
             chama(p, self.x, self.y, self.r * (0.45 + 0.55 * k), rgba(base, alfa * 0.9))
@@ -467,7 +518,82 @@ EFEITOS = {
               "criar": _festa},
     "dinheiro": {"nome": "Dinheiro", "dur": 1.3, "aditivo": False, "arraste": 0.97,
                  "criar": _dinheiro},
+    "futebol": {"nome": "Bola de futebol na parede", "dur": 0.8, "aditivo": False,
+                "criar": lambda: []},
+    "basquete": {"nome": "Bola de basquete na parede", "dur": 0.8, "aditivo": False,
+                 "criar": lambda: []},
+    "cogumelo": {"nome": "Cogumelo pulando", "dur": 1.3, "aditivo": False, "criar": lambda: []},
 }
+
+
+def bola_futebol(p, R):
+    p.setPen(QPen(QColor("#9a9a9a"), max(1.0, R * 0.07)))  # contorno claro: some no fundo escuro
+    p.setBrush(QColor("#f4f4f4"))
+    p.drawEllipse(QPointF(0, 0), R, R)
+    roda = QPainterPath()
+    roda.addEllipse(QPointF(0, 0), R, R)
+    p.save()
+    p.setClipPath(roda)
+    p.setPen(Qt.NoPen)
+    p.setBrush(QColor("#222222"))
+    def gomo(cx, cy, r, giro):
+        p.drawPolygon(QPolygonF([QPointF(cx + r * math.cos(giro + i * math.tau / 5),
+                                         cy + r * math.sin(giro + i * math.tau / 5))
+                                 for i in range(5)]))
+    gomo(0, 0, R * 0.36, -math.pi / 2)
+    p.setPen(QPen(QColor("#222222"), max(1.0, R * 0.06)))
+    for i in range(5):
+        a = -math.pi / 2 + i * math.tau / 5
+        p.drawLine(QPointF(math.cos(a) * R * 0.36, math.sin(a) * R * 0.36),
+                   QPointF(math.cos(a) * R * 0.8, math.sin(a) * R * 0.8))
+        gomo(math.cos(a) * R * 1.05, math.sin(a) * R * 1.05, R * 0.24, a + math.pi)
+    p.restore()
+
+
+def bola_basquete(p, R):
+    g = QLinearGradient(-R, -R, R, R)
+    g.setColorAt(0, QColor("#f39a4a"))
+    g.setColorAt(1, QColor("#c95a18"))
+    p.setPen(QPen(QColor("#2a160c"), max(1.0, R * 0.07)))
+    p.setBrush(g)
+    p.drawEllipse(QPointF(0, 0), R, R)
+    roda = QPainterPath()
+    roda.addEllipse(QPointF(0, 0), R, R)
+    p.save()
+    p.setClipPath(roda)
+    p.setBrush(Qt.NoBrush)
+    p.setPen(QPen(QColor("#2a160c"), max(1.0, R * 0.06)))
+    p.drawLine(QPointF(0, -R), QPointF(0, R))
+    p.drawLine(QPointF(-R, 0), QPointF(R, 0))
+    p.drawEllipse(QPointF(-R * 1.25, 0), R * 0.85, R * 1.15)
+    p.drawEllipse(QPointF(R * 1.25, 0), R * 0.85, R * 1.15)
+    p.restore()
+
+
+# Cogumelo original (amanita do mato, sem rosto): não é o desenho de nenhum jogo.
+PINTAS = [(-0.55, -0.35, 0.13), (-0.15, -0.62, 0.11), (0.3, -0.45, 0.15),
+          (0.62, -0.18, 0.09), (-0.32, -0.12, 0.08), (0.08, -0.2, 0.07)]
+
+
+def cogumelo(p, R):
+    """Base do pé em (0, 0); o chapéu vai até -1,75 R."""
+    p.setPen(QPen(QColor("#8a7a64"), max(0.8, R * 0.05)))
+    p.setBrush(QColor("#f3ead8"))
+    p.drawRoundedRect(QRectF(-R * 0.32, -R * 0.95, R * 0.64, R * 0.95), R * 0.2, R * 0.2)
+    p.drawEllipse(QPointF(0, -R * 0.62), R * 0.4, R * 0.08)  # anel do pé
+    chapeu = QPainterPath(QPointF(-R, -R * 0.8))
+    chapeu.cubicTo(-R * 0.95, -R * 1.9, R * 0.95, -R * 1.9, R, -R * 0.8)
+    chapeu.quadTo(0, -R * 0.95, -R, -R * 0.8)
+    g = QLinearGradient(0, -R * 1.75, 0, -R * 0.8)
+    g.setColorAt(0, QColor("#e8473b"))
+    g.setColorAt(1, QColor("#a81f1a"))
+    p.setPen(QPen(QColor("#6e1410"), max(0.8, R * 0.05)))
+    p.setBrush(g)
+    p.drawPath(chapeu)
+    p.setPen(Qt.NoPen)
+    p.setBrush(QColor("#fbf6ea"))
+    for px, py, pr in PINTAS:
+        p.drawEllipse(QPointF(px * R, -R * 1.2 + py * R), pr * R * 1.2, pr * R)
 
 
 class Explosao:
@@ -545,7 +671,7 @@ class Explosao:
                 p.save()
                 p.translate(x + q["x"], y + q["y"])
                 p.rotate(math.degrees(q["rot"]))
-                p.setOpacity(min(1.0, k * 1.6))
+                p.setOpacity(p.opacity() * min(1.0, k * 1.6))
                 p.fillRect(QRectF(-q["r"] / 2, -q["r"] * q["prop"] / 2, q["r"], q["r"] * q["prop"]),
                            QColor(q["cor"]))
                 p.restore()
@@ -555,7 +681,7 @@ class Explosao:
                 p.save()
                 p.translate(x + q["x"], y + q["y"])
                 p.rotate(math.degrees(q["rot"]))
-                p.setOpacity(min(1.0, k * 1.5))
+                p.setOpacity(p.opacity() * min(1.0, k * 1.5))
                 p.setPen(QPen(QColor("#1f5c36"), 0.8))
                 p.setBrush(QColor("#5fbf7f"))
                 p.drawRect(QRectF(-w / 2, -h / 2, w, h))
@@ -563,6 +689,42 @@ class Explosao:
                 p.setPen(Qt.NoPen)
                 p.drawEllipse(QPointF(0, 0), h * 0.28, h * 0.28)
                 p.restore()
+        elif tipo in ("futebol", "basquete"):
+            # a bola vem de longe (cresce), amassa na tela e volta encolhendo
+            u = self.t / self.d["dur"]
+            R, sx, sy = 22.0, 1.0, 1.0
+            if u < 0.35:
+                R = 4 + 18 * (u / 0.35) ** 2
+            elif u < 0.45:
+                amassa = math.sin((u - 0.35) / 0.1 * math.pi)
+                sx, sy = 1 + 0.25 * amassa, 1 - 0.22 * amassa
+            else:
+                R = 22 * (1 - 0.6 * (u - 0.45) / 0.55)
+            p.save()
+            p.translate(x, y)
+            p.setOpacity(p.opacity() * min(1.0, (1 - u) / 0.3))
+            if 0.35 <= u < 0.65:
+                f = 1 - (u - 0.35) / 0.3
+                for i in range(8):
+                    a = self.ang0 + i * math.tau / 8
+                    traco(p, math.cos(a) * (R + 5), math.sin(a) * (R + 5), math.cos(a) * (R + 5 + 10 * f),
+                          math.sin(a) * (R + 5 + 10 * f), 1.6, rgba((255, 255, 255), 0.8 * f))
+            p.scale(sx, sy)
+            p.rotate(math.degrees(self.ang0) + u * 540)
+            (bola_futebol if tipo == "futebol" else bola_basquete)(p, R)
+            p.restore()
+        elif tipo == "cogumelo":
+            # dois pulinhos, o segundo mais baixo; amassa ao tocar o chão
+            u = self.t / self.d["dur"]
+            salto, fase = (0, u * 2) if u < 0.5 else (1, u * 2 - 1)
+            h = (55, 32)[salto] * 4 * fase * (1 - fase)
+            amassa = 1 - min(fase, 1 - fase) / 0.1 if min(fase, 1 - fase) < 0.1 else 0
+            p.save()
+            p.translate(x, y - h)
+            p.setOpacity(p.opacity() * min(1.0, (1 - u) / 0.2))
+            p.scale(1 + 0.15 * amassa, 1 - 0.18 * amassa)
+            cogumelo(p, 13)
+            p.restore()
         elif tipo == "tiro":
             if self.t < 0.14:
                 fl = 1 - self.t / 0.14
@@ -708,6 +870,62 @@ def executar_acao(texto):
     return True
 
 
+# --------------------------------------------------------------------------
+# enfeites do cursor: ar/fogo de foguete e Zzz
+# --------------------------------------------------------------------------
+
+def lado_cursor():
+    """Tamanho do cursor em px (SM_CXCURSOR, já com a escala da tela)."""
+    if sys.platform != "win32":
+        return 32
+    import ctypes
+    return max(32, min(256, ctypes.windll.user32.GetSystemMetrics(13)))
+
+
+# arestas da seta com perninha (unidades de 32), por onde o "ar" passa rente
+ARESTAS = [((5, 3), (5, 25)), ((5, 3), (23, 17.2)), ((23, 17.2), (14.9, 18)),
+           ((14.8, 27.5), (18.6, 25.7))]
+EIXO = (0.445, 0.897)  # do bico para a perninha: o ar e o fogo saem para trás
+
+
+class Jato:
+    """Traço de ar, labareda ou 'z', em coordenadas de tela."""
+
+    def __init__(self, tipo, x, y, vx, vy, vida, r):
+        self.tipo, self.x, self.y, self.vx, self.vy, self.r = tipo, x, y, vx, vy, r
+        self.vida = self.total = vida
+
+    def passo(self, dt):
+        self.x += self.vx * dt
+        self.y += self.vy * dt
+        if self.tipo == "z":
+            self.vx = 14 + 10 * math.sin(self.vida * 3)  # sobe balançando
+        self.vida -= dt
+        return self.vida > 0
+
+    def pintar(self, p, cor):
+        k = self.vida / self.total
+        if self.tipo == "ar":
+            p.setCompositionMode(QPainter.CompositionMode_Plus)
+            v = math.hypot(self.vx, self.vy) or 1
+            traco(p, self.x, self.y, self.x - self.vx / v * self.r, self.y - self.vy / v * self.r,
+                  1.4, rgba(clarear(cor, 0.6), 0.8 * k))
+        elif self.tipo == "fogo":
+            p.setCompositionMode(QPainter.CompositionMode_Plus)
+            r = self.r * (0.4 + 0.6 * k)
+            bolinha(p, self.x, self.y, r * 1.8, rgba(fogo_cor(k * 0.6), 0.35 * k))  # brasa em volta
+            bolinha(p, self.x, self.y, r, rgba(fogo_cor(k), 0.95 * k))
+        else:
+            p.setCompositionMode(QPainter.CompositionMode_SourceOver)
+            f = p.font()
+            f.setFamilies(["Segoe UI", "Arial"])
+            f.setBold(True)
+            f.setPixelSize(max(1, round(self.r * (1.6 - 0.6 * k))))
+            p.setFont(f)
+            p.setPen(rgba(clarear(cor, 0.5), min(1.0, k * 2) * 0.9))
+            p.drawText(QPointF(self.x, self.y), "z")
+
+
 class Rastro(QWidget):
     """Camada transparente, sempre no topo e atravessável pelo clique."""
 
@@ -726,6 +944,12 @@ class Rastro(QWidget):
         self.checagem = 0.0
         self.pausado = False
         self.gesto = None         # (início, pontos) enquanto o Ctrl está apertado
+        self.jatos = []           # enfeites do cursor (ar, fogo, Zzz)
+        self.parado_desde = self.t
+        self.prox_z = 0.0
+        self.acum = 0.0           # fração de jato ainda não solta
+        self.vmov = (0.0, 0.0)    # velocidade do cursor em px/s, suavizada
+        self.cur_ant = self._cursor()
 
         self.setWindowFlags(
             Qt.FramelessWindowHint
@@ -777,14 +1001,20 @@ class Rastro(QWidget):
         setw(h, GWL_EXSTYLE,
              estilo | WS_EX_TRANSPARENT | WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE)
 
+    def _paleta(self):
+        nome = self.cfg.get("paleta", "")
+        if nome == PROPRIO:
+            return list(self.cfg.get("degradeProprio") or [])[:2] or None
+        return PALETAS.get(nome)
+
     def cores(self):
         """Cores da cauda, da ponta para a cabeça."""
-        nomes = PALETAS.get(self.cfg.get("paleta", ""))
+        nomes = self._paleta()
         return [QColor(c) for c in nomes] if nomes else [self.cor()]
 
     def cor(self):
         """Cor única do resto do desenho (bola, partículas, cursor): a da cabeça."""
-        nomes = PALETAS.get(self.cfg.get("paleta", ""))
+        nomes = self._paleta()
         if nomes:
             return QColor(nomes[-1])
         if self.cfg["corSistema"]:
@@ -801,7 +1031,7 @@ class Rastro(QWidget):
 
     def _regiao(self):
         """Retângulo a repintar: só onde há cauda e faíscas, com folga para o brilho."""
-        extra = [(s.x, s.y) for s in self.restos]
+        extra = [(s.x, s.y) for s in self.restos] + [(j.x, j.y) for j in self.jatos]
         for e in self.explosoes:
             extra.extend(e.extremos())
         xs = [q.x() for q, _ in self.pontos] + [x for x, _ in extra]
@@ -809,7 +1039,7 @@ class Rastro(QWidget):
             return None
         ys = [q.y() for q, _ in self.pontos] + [y for _, y in extra]
         o = self.geometry().topLeft()
-        folga = self._folga() + (40 if self.restos else 0)  # notas e fumaça crescem até ~40 px
+        folga = self._folga() + (40 if self.restos or self.jatos else 0)  # notas e fumaça crescem até ~40 px
         return QRect(int(min(xs) - o.x() - folga), int(min(ys) - o.y() - folga),
                      int(max(xs) - min(xs) + 2 * folga) + 1,
                      int(max(ys) - min(ys) + 2 * folga) + 1)
@@ -824,10 +1054,11 @@ class Rastro(QWidget):
             self.update(alvo)
 
     def _limpar(self):
-        if self.pontos or self.restos or self.explosoes:
+        if self.pontos or self.restos or self.explosoes or self.jatos:
             self.pontos.clear()
             self.restos.clear()
             self.explosoes.clear()
+            self.jatos.clear()
             self._repintar()
 
     def tique(self):
@@ -853,11 +1084,16 @@ class Rastro(QWidget):
         self.apertado = apertado
 
         alvo = QPointF(*self._cursor())
+        enfeite = self._enfeites(agora, dt, alvo.x(), alvo.y())
         parado = (alvo - self.cabeca).manhattanLength() < 0.5
         # cauda já encolhida e cursor parado: nada muda, não repinta
         if (parado and not self.restos and not self.explosoes
                 and len(self.pontos) <= 2):
             self.velocidade = 0.0
+            if enfeite:  # ar, fogo ou Zzz continuam com o cursor parado, a 30 quadros
+                self.timer.setInterval(max(self._intervalo(), 33))
+                self._repintar()
+                return
             self.timer.setInterval(self._intervalo() if gesto else 50)
             if not self.cfg["bolaParado"]:
                 self._limpar()
@@ -892,6 +1128,54 @@ class Rastro(QWidget):
         self.explosoes = [e for e in self.explosoes if e.passo(dt)]
         self._repintar()
 
+    def _enfeites(self, agora, dt, x, y):
+        """Atualiza ar/fogo/Zzz. True enquanto houver enfeite na tela."""
+        ax, ay = self.cur_ant
+        self.cur_ant = (x, y)
+        vx, vy = (x - ax) / dt, (y - ay) / dt
+        self.vmov = (self.vmov[0] * 0.7 + vx * 0.3, self.vmov[1] * 0.7 + vy * 0.3)
+        if abs(x - ax) + abs(y - ay) > 0.5:
+            self.parado_desde = agora
+        e = lado_cursor() / 32
+        if self.cfg["zzz"] and agora - self.parado_desde > 30:
+            self.prox_z -= dt
+            if self.prox_z <= 0:
+                self.prox_z = 0.9
+                self.jatos.append(Jato("z", x + 16 * e, y + 4 * e, 14, -24, 2.4, 14 * e))
+        elif self.cfg["fluxo"] and self.cfg["cursor"] in ESTILOS_CURSOR \
+                and self.cfg["cursor"] != "sistema":
+            self._soltar_jatos(x, y, dt, e)
+        self.jatos = [j for j in self.jatos if j.passo(dt)]
+        return bool(self.jatos)
+
+    def _soltar_jatos(self, x, y, dt, e):
+        ux, uy = EIXO
+        rap = math.hypot(*self.vmov)
+        if rap > 150:  # andando: o jato sai do lado contrário ao movimento
+            ux, uy = -self.vmov[0] / rap, -self.vmov[1] / rap
+        sem_perna = self.cfg["cursor"].endswith("-s")
+        self.acum += dt * (60 if sem_perna else 26)  # jatos por segundo
+        while self.acum >= 1:
+            self.acum -= 1
+            if sem_perna:  # fogo de foguete na base, onde ficaria a perninha
+                t = random.random()
+                bx, by = 5 + 5.8 * t, 24.5 - 5.6 * t
+                a = math.atan2(uy, ux) + random.uniform(-0.35, 0.35)
+                v = 60 + random.random() * 70
+                self.jatos.append(Jato("fogo", x + (bx - 5) * e, y + (by - 3) * e,
+                                       math.cos(a) * v, math.sin(a) * v,
+                                       0.25 + random.random() * 0.25, (3 + 3 * random.random()) * e))
+            else:  # ar passando rente ao contorno, um pouco para fora
+                (x1, y1), (x2, y2) = random.choice(ARESTAS)
+                t = random.random()
+                px, py = x1 + (x2 - x1) * t, y1 + (y2 - y1) * t
+                ox, oy = px - 12, py - 17  # para fora do centro da seta
+                n = math.hypot(ox, oy) or 1
+                px, py = px + ox / n * 1.8, py + oy / n * 1.8
+                v = 90 + random.random() * 70
+                self.jatos.append(Jato("ar", x + (px - 5) * e, y + (py - 3) * e, ux * v, uy * v,
+                                       0.3 + random.random() * 0.2, (4 + 5 * random.random()) * e))
+
     def _gesto(self, agora):
         """Junta o desenho enquanto o Ctrl está apertado; ao soltar, executa a ação."""
         if not self.cfg["gestosLigados"]:
@@ -925,10 +1209,11 @@ class Rastro(QWidget):
         return 1.0 + (float(self.cfg["velForca"]) / 100.0) * k
 
     def paintEvent(self, _):
-        if not (self.pontos or self.restos or self.explosoes):
+        if not (self.pontos or self.restos or self.explosoes or self.jatos):
             return
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing, True)
+        p.setOpacity(max(0.1, min(1.0, float(self.cfg["opacidade"]) / 100.0)))
         orig = QPointF(self.geometry().topLeft())
         cor = self.cor()
 
@@ -938,10 +1223,12 @@ class Rastro(QWidget):
         if self.cfg["ponta"] > 0 and pts:
             self._bola(p, pts[-1], cor)
 
-        if self.restos or self.explosoes:
+        if self.restos or self.explosoes or self.jatos:
             p.translate(-orig)  # partículas e explosões guardam coordenadas de tela
             for s in self.restos:
                 s.pintar(p, cor)
+            for j in self.jatos:
+                j.pintar(p, cor)
             nucleo = clarear(cor, 0.75)
             for e in self.explosoes:
                 e.pintar(p, cor, nucleo)
@@ -984,6 +1271,9 @@ class Rastro(QWidget):
         if halo > 0.5:
             pintar(1.0 + halo * 2.2 / max(1.0, largura), 0.10, cores)
             pintar(1.0 + halo * 1.5 / max(1.0, largura), 0.16, cores)
+        if min(c.lightness() for c in cores) < 70:
+            # preto somado é invisível: com cor escura o corpo é pintado por cima
+            p.setCompositionMode(QPainter.CompositionMode_SourceOver)
         pintar(1.0, 0.75, cores)
         pintar(0.42, 0.85, [clarear(c, 0.75) for c in cores])
 
@@ -1125,7 +1415,7 @@ def aplicar_cursor(chave, cor):
         import tempfile
         from PySide6.QtCore import QBuffer, QByteArray, QIODevice
         u = ctypes.windll.user32
-        lado = max(32, min(256, u.GetSystemMetrics(13)))  # SM_CXCURSOR, já com a escala da tela
+        lado = lado_cursor()
         dados = QByteArray()
         buf = QBuffer(dados)
         buf.open(QIODevice.WriteOnly)
@@ -1303,7 +1593,129 @@ ESCALAS = {
     "ponta": (0, 40, 1, "{} px", "Bola da ponta"),
     "velForca": (0, 150, 1, "{} %", "Força da velocidade"),
     "fps": (20, 60, 1, "{} /s", "Quadros por segundo"),
+    "opacidade": (10, 100, 1, "{} %", "Opacidade"),
 }
+
+TEMAS_APP = {"sistema": "Do Windows", "claro": "Claro", "escuro": "Escuro",
+             "vidro-claro": "Claro translúcido", "vidro-escuro": "Escuro translúcido",
+             "colorido": "Escuro com botões em degradê"}
+
+
+def estilo_app(nome, a="#b4ff39", b="#3ad6ff"):
+    """Folha de estilo da janela de ajustes. a e b: cores dos botões em degradê."""
+    if nome not in TEMAS_APP or nome == "sistema":
+        return ""
+    claro = nome in ("claro", "vidro-claro")
+    fundo, texto, campo, borda = (("#f4f5f8", "#1b1f27", "#ffffff", "#c9ced8") if claro
+                                  else ("#16181f", "#e8ebf2", "#232733", "#3a4050"))
+    if nome == "colorido":
+        botao = (f"background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 {a},stop:1 {b});"
+                 "color:#101218;font-weight:600;border:none;")
+    else:
+        botao = f"background:{campo};color:{texto};border:1px solid {borda};"
+    return f"""
+QWidget {{ background:{fundo}; color:{texto}; }}
+QGroupBox {{ border:1px solid {borda}; border-radius:8px; margin-top:14px; padding-top:6px;
+            font-weight:600; }}
+QGroupBox::title {{ subcontrol-origin:margin; left:10px; padding:0 4px; }}
+QTabWidget::pane {{ border:1px solid {borda}; border-radius:6px; }}
+QTabBar::tab {{ background:{campo}; padding:6px 12px; border:1px solid {borda};
+               border-bottom:none; border-top-left-radius:6px; border-top-right-radius:6px; }}
+QTabBar::tab:selected {{ background:{fundo}; }}
+QPushButton {{ {botao} border-radius:6px; padding:5px 10px; }}
+QLineEdit, QComboBox {{ background:{campo}; border:1px solid {borda}; border-radius:5px;
+                       padding:3px 6px; }}
+QComboBox QAbstractItemView {{ background:{campo}; color:{texto}; }}
+"""
+
+
+def degrade_css(cores, altura=22):
+    paradas = ", ".join(f"stop:{j / (len(cores) - 1):.2f} {c}" for j, c in enumerate(cores))
+    return (f"border:2px solid #444;border-radius:{altura // 2}px;"
+            f"background:qlineargradient(x1:0,y1:0,x2:1,y2:0,{paradas});")
+
+
+# --------------------------------------------------------------------------
+# atualização pelo app (Releases do GitHub)
+# --------------------------------------------------------------------------
+
+def versao_tupla(texto):
+    return tuple(int(n) for n in re.findall(r"\d+", str(texto))[:3])
+
+
+def ultima_versao():
+    """(tag, url do .exe ou None, página do release). Levanta exceção sem internet."""
+    import urllib.request
+    req = urllib.request.Request(f"https://api.github.com/repos/{REPO}/releases/latest",
+                                 headers={"Accept": "application/vnd.github+json",
+                                          "User-Agent": APP})
+    with urllib.request.urlopen(req, timeout=10) as r:
+        d = json.load(r)
+    exes = [a for a in d.get("assets", []) if a.get("name", "").lower().endswith(".exe")]
+    exe = next((a for a in exes if "windows" in a["name"].lower()), exes[0] if exes else None)
+    return d.get("tag_name", ""), exe and exe.get("browser_download_url"), d.get("html_url", "")
+
+
+def pode_se_trocar():
+    """Só o .exe compilado no Windows troca a si mesmo; rodando o .py, abre a página."""
+    return sys.platform == "win32" and getattr(sys, "frozen", False)
+
+
+def trocar_e_reiniciar(novo):
+    """Um .exe não se sobrescreve aberto: um .bat espera o CurComet fechar, troca e reabre."""
+    import os
+    import subprocess
+    import tempfile
+    exe = Path(sys.executable)
+    bat = Path(tempfile.gettempdir()) / "curcomet_atualizar.bat"
+    # tenta por até ~30 s: no --onefile o processo pai ainda segura o .exe por um instante
+    bat.write_text(f"""@echo off
+chcp 65001 >nul
+set n=0
+:tenta
+ping -n 2 127.0.0.1 >nul
+set /a n+=1
+move /y "{novo}" "{exe}" >nul 2>&1 && goto pronto
+if %n% lss 30 goto tenta
+:pronto
+start "" "{exe}"
+del "%~f0"
+""", encoding="utf-8")
+    subprocess.Popen(["cmd", "/c", str(bat)], creationflags=0x08000000,  # CREATE_NO_WINDOW
+                     close_fds=True, cwd=os.path.dirname(exe))
+    QApplication.instance().quit()
+
+
+class Atualizador(QObject):
+    """Consulta e download fora da linha da janela, para ela não congelar."""
+    achou = Signal(object)    # (tag, url, página) ou Exception
+    baixou = Signal(object)   # Path do .exe novo ou Exception
+
+    def procurar(self):
+        def trabalho():
+            try:
+                self.achou.emit(ultima_versao())
+            except Exception as e:
+                self.achou.emit(e)
+        threading.Thread(target=trabalho, daemon=True).start()
+
+    def baixar(self, url):
+        def trabalho():
+            import urllib.request
+            exe = Path(sys.executable)
+            novo = exe.with_name(exe.stem + ".novo.exe")
+            try:
+                urllib.request.urlretrieve(url, novo)
+                if novo.stat().st_size < 1_000_000:  # página de erro no lugar do programa
+                    raise OSError("arquivo baixado pequeno demais")
+                self.baixou.emit(novo)
+            except Exception as e:
+                try:
+                    novo.unlink()
+                except OSError:
+                    pass
+                self.baixou.emit(e)
+        threading.Thread(target=trabalho, daemon=True).start()
 
 
 class Ajustes(QWidget):
@@ -1312,16 +1724,21 @@ class Ajustes(QWidget):
         self.cfg, self.rastro, self.atalhos, self.aplicar = cfg, rastro, atalhos, aplicar
         self.setWindowTitle(APP)
         self.setMinimumWidth(420)
+        self.setMinimumHeight(560)
         self.rotulos = {}
         self.controles = {}
+        self.estilo0 = QApplication.style().name()  # para voltar ao visual do Windows
+        self.atualizador = Atualizador()
+        self.atualizador.achou.connect(self._achou)
+        self.atualizador.baixou.connect(self._baixou)
+        self.manual = False
 
         v = QVBoxLayout(self)
         abas = QTabWidget()
-        abas.addTab(self._aba_rastro(), "Rastro")
-        abas.addTab(self._aba_efeitos(), "Efeitos")
-        abas.addTab(self._aba_atalhos(), "Atalhos")
-        abas.addTab(self._aba_gestos(), "Gestos")
-        abas.addTab(self._aba_sistema(), "Sistema")
+        abas.addTab(self._rolagem(self._aba_rastro()), "Rastro")
+        abas.addTab(self._rolagem(self._aba_efeitos()), "Efeitos")
+        abas.addTab(self._rolagem(self._aba_atalhos_gestos()), "Atalhos e gestos")
+        abas.addTab(self._rolagem(self._aba_sistema()), "Sistema")
         v.addWidget(abas)
 
         rodape = QHBoxLayout()
@@ -1345,7 +1762,7 @@ class Ajustes(QWidget):
         self.chave.toggled.connect(lambda b: self._set("ligado", b))
         v.addWidget(self.chave)
 
-        v.addWidget(QLabel("Cor"))
+        c = self._grupo(v, "Cor do rastro")
         linha = QHBoxLayout()
         for hexa in PALETA:
             b = QPushButton()
@@ -1357,35 +1774,49 @@ class Ajustes(QWidget):
         outra.clicked.connect(self._escolher_cor)
         linha.addWidget(outra)
         linha.addStretch(1)
-        v.addLayout(linha)
-        self.controles["corSistema"] = c = QCheckBox("Usar a cor de destaque do Windows")
-        c.setChecked(bool(self.cfg["corSistema"]))
-        c.toggled.connect(lambda b: self._set("corSistema", b))
-        v.addWidget(c)
+        c.addLayout(linha)
+        self.controles["corSistema"] = cx = QCheckBox("Usar a cor de destaque do Windows")
+        cx.setChecked(bool(self.cfg["corSistema"]))
+        cx.toggled.connect(lambda b: self._set("corSistema", b))
+        c.addWidget(cx)
 
-        v.addWidget(QLabel("Degradê"))
-        linha = QHBoxLayout()
-        for nome, cores in PALETAS.items():
+        c.addWidget(QLabel("Degradê"))
+        g = QGridLayout()
+        for i, (nome, cores) in enumerate(PALETAS.items()):
             b = QPushButton()
             b.setFixedSize(46, 22)
             b.setToolTip(nome)
-            paradas = ", ".join(f"stop:{j / (len(cores) - 1):.2f} {c}" for j, c in enumerate(cores))
-            b.setStyleSheet("border:2px solid #444;border-radius:11px;"
-                            f"background:qlineargradient(x1:0,y1:0,x2:1,y2:0,{paradas});")
+            b.setStyleSheet(degrade_css(cores))
             b.clicked.connect(lambda _=False, n=nome: self._set("paleta", n))
-            linha.addWidget(b)
-        linha.addStretch(1)
-        v.addLayout(linha)
+            g.addWidget(b, i // 6, i % 6)
+        self.botao_proprio = QPushButton("Personalizado…")
+        self.botao_proprio.setToolTip("Escolha duas cores para o degradê")
+        self.botao_proprio.setStyleSheet(degrade_css(self.cfg["degradeProprio"]) + "color:#101218;")
+        self.botao_proprio.clicked.connect(self._degrade_proprio)
+        g.addWidget(self.botao_proprio, len(PALETAS) // 6 + 1, 0, 1, 3)
+        g.setColumnStretch(6, 1)
+        c.addLayout(g)
+        c.addLayout(self._grade(["opacidade"]))
 
-        v.addLayout(self._grade(["largura", "comprimento", "brilho", "halo",
-                                 "permanencia", "afunilar", "seguir", "suavizar",
-                                 "ponta"]))
-
-        self.controles["bolaParado"] = self._caixa(v, "bolaParado",
+        t = self._grupo(v, "Traço")
+        t.addLayout(self._grade(["largura", "brilho", "halo", "afunilar", "suavizar", "ponta"]))
+        self.controles["bolaParado"] = self._caixa(t, "bolaParado",
                                                    "Manter a bola com o cursor parado")
-        self.controles["velocidade"] = self._caixa(v, "velocidade",
+
+        m = self._grupo(v, "Movimento")
+        m.addLayout(self._grade(["comprimento", "permanencia", "seguir"]))
+        self.controles["velocidade"] = self._caixa(m, "velocidade",
                                                    "Rastro reage à velocidade")
-        v.addLayout(self._grade(["velForca"]))
+        m.addLayout(self._grade(["velForca"]))
+        v.addStretch(1)
+        return w
+
+    def _aba_atalhos_gestos(self):
+        w = QWidget()
+        v = QVBoxLayout(w)
+        for titulo, sub in (("Atalhos de teclado", self._aba_atalhos()),
+                            ("Gestos com o mouse", self._aba_gestos())):
+            self._grupo(v, titulo).addWidget(sub)
         v.addStretch(1)
         return w
 
@@ -1462,21 +1893,57 @@ class Ajustes(QWidget):
         nota.setWordWrap(True)
         nota.setStyleSheet("color:#888")
         g.addWidget(nota, 3, 0, 1, 2)
-        g.setRowStretch(4, 1)
+        caixa = QGroupBox("Enfeites do cursor")
+        e = QVBoxLayout(caixa)
+        self.controles["fluxo"] = self._caixa(
+            e, "fluxo", "Ar de foguete no contorno (ou fogo, nos cursores sem perninha)")
+        self.controles["zzz"] = self._caixa(
+            e, "zzz", "Zzz saindo do cursor parado há mais de 30 segundos")
+        n2 = QLabel("O ar e o fogo só aparecem com um estilo de cursor do CurComet e param "
+                    "quando o Zzz começa.")
+        n2.setWordWrap(True)
+        n2.setStyleSheet("color:#888")
+        e.addWidget(n2)
+        g.addWidget(caixa, 4, 0, 1, 2)
+        g.setRowStretch(5, 1)
         return w
 
     def _aba_sistema(self):
         w = QWidget()
         v = QVBoxLayout(w)
-        self.controles["iniciarComWindows"] = self._caixa(
-            v, "iniciarComWindows", "Iniciar junto com o Windows")
-        self.controles["pausarTelaCheia"] = self._caixa(
-            v, "pausarTelaCheia", "Pausar em jogos e apresentações em tela cheia")
-        v.addLayout(self._grade(["fps"]))
-        v.addWidget(QLabel("Menos quadros por segundo gasta menos processador, "
-                           "em troca de um rastro menos fluido."))
+        a = self._grupo(v, "Aparência do aplicativo")
+        c = QComboBox()
+        for k, nome in TEMAS_APP.items():
+            c.addItem(nome, k)
+        c.setCurrentIndex(max(0, c.findData(self.cfg["temaApp"])))
+        c.currentIndexChanged.connect(lambda _: self._set("temaApp", c.currentData()))
+        self.controles["temaApp"] = c
+        a.addWidget(c)
 
-        v.addWidget(QLabel("<b>Perfis</b>"))
+        s = self._grupo(v, "Sistema")
+        self.controles["iniciarComWindows"] = self._caixa(
+            s, "iniciarComWindows", "Iniciar junto com o Windows")
+        self.controles["pausarTelaCheia"] = self._caixa(
+            s, "pausarTelaCheia", "Pausar em jogos e apresentações em tela cheia")
+        s.addLayout(self._grade(["fps"]))
+        nota = QLabel("Menos quadros por segundo gasta menos processador, "
+                      "em troca de um rastro menos fluido.")
+        nota.setWordWrap(True)
+        s.addWidget(nota)
+
+        u = self._grupo(v, "Atualizações")
+        self.estado_atualizacao = QLabel(f"Você está na versão {VERSAO}.")
+        u.addWidget(self.estado_atualizacao)
+        linha = QHBoxLayout()
+        self.botao_atualizar = QPushButton("Procurar atualização")
+        self.botao_atualizar.clicked.connect(lambda: self.procurar_atualizacao(True))
+        linha.addWidget(self.botao_atualizar)
+        linha.addStretch(1)
+        u.addLayout(linha)
+        self.controles["procurarAtualizacao"] = self._caixa(
+            u, "procurarAtualizacao", "Procurar sozinho ao abrir")
+
+        v = self._grupo(v, "Perfis")
         linha = QHBoxLayout()
         self.combo = QComboBox()
         self.combo.addItems(self._nomes_perfis())
@@ -1492,10 +1959,22 @@ class Ajustes(QWidget):
             linha.addWidget(b)
         linha.addStretch(1)
         v.addLayout(linha)
-        v.addStretch(1)
+        w.layout().addStretch(1)
         return w
 
     # -- peças ------------------------------------------------------------
+
+    def _grupo(self, v, titulo):
+        g = QGroupBox(titulo)
+        v.addWidget(g)
+        return QVBoxLayout(g)
+
+    def _rolagem(self, w):
+        r = QScrollArea()
+        r.setWidgetResizable(True)
+        r.setFrameShape(QFrame.NoFrame)
+        r.setWidget(w)
+        return r
 
     def _grade(self, chaves):
         g = QGridLayout()
@@ -1547,8 +2026,81 @@ class Ajustes(QWidget):
             self.cfg["paleta"] = ""
         if chave in ("cor", "corSistema", "paleta"):
             self._icones_cursor()
+        if chave in ("cor", "corSistema", "paleta", "temaApp"):
+            self.aplicar_tema()
         salvar(self.cfg)
         self.aplicar()
+
+    def aplicar_tema(self):
+        nome = self.cfg.get("temaApp", "sistema")
+        cs = self.rastro.cores()
+        a, b = (cs[0], cs[-1]) if len(cs) > 1 else (cs[0], clarear(cs[0], 0.55))
+        QApplication.setStyle(self.estilo0 if nome not in TEMAS_APP or nome == "sistema"
+                              else "Fusion")
+        self.setStyleSheet(estilo_app(nome, a.name(), b.name()))
+        self.setWindowOpacity(0.9 if nome.startswith("vidro") else 1.0)
+
+    def _degrade_proprio(self):
+        a = QColorDialog.getColor(QColor(self.cfg["degradeProprio"][0]), self,
+                                  "Primeira cor (ponta da cauda)")
+        if not a.isValid():
+            return
+        b = QColorDialog.getColor(QColor(self.cfg["degradeProprio"][-1]), self,
+                                  "Segunda cor (junto do cursor)")
+        if not b.isValid():
+            return
+        self.cfg["degradeProprio"] = [a.name(), b.name()]
+        self.botao_proprio.setStyleSheet(degrade_css(self.cfg["degradeProprio"]) + "color:#101218;")
+        self._set("paleta", PROPRIO)
+
+    # -- atualização ------------------------------------------------------
+
+    def procurar_atualizacao(self, manual):
+        self.manual = manual
+        self.botao_atualizar.setEnabled(False)
+        self.estado_atualizacao.setText("Procurando…")
+        self.atualizador.procurar()
+
+    def _achou(self, res):
+        self.botao_atualizar.setEnabled(True)
+        self.estado_atualizacao.setText(f"Você está na versão {VERSAO}.")
+        if isinstance(res, Exception):
+            if self.manual:
+                QMessageBox.warning(self, APP, "Não consegui consultar as versões (sem "
+                                               "internet?). Tente de novo mais tarde.")
+            return
+        tag, url, pagina = res
+        if versao_tupla(tag) <= versao_tupla(VERSAO):
+            if self.manual:
+                QMessageBox.information(self, APP, f"Você já está na versão mais nova ({VERSAO}).")
+            return
+        self.estado_atualizacao.setText(f"Versão {tag.lstrip('v')} disponível.")
+        if not pode_se_trocar() or not url:
+            if QMessageBox.question(self, APP, f"A versão {tag.lstrip('v')} está disponível. "
+                                               "Abrir a página de download?") == QMessageBox.Yes:
+                import webbrowser
+                webbrowser.open(pagina)
+            return
+        if QMessageBox.question(
+                self, APP, f"A versão {tag.lstrip('v')} está disponível (você tem {VERSAO}).\n"
+                           "Baixar e instalar agora? O CurComet fecha e abre de novo "
+                           "sozinho.") == QMessageBox.Yes:
+            self.pagina = pagina
+            self.botao_atualizar.setEnabled(False)
+            self.estado_atualizacao.setText("Baixando a versão nova…")
+            self.atualizador.baixar(url)
+
+    def _baixou(self, res):
+        if isinstance(res, Exception):
+            self.botao_atualizar.setEnabled(True)
+            self.estado_atualizacao.setText(f"Você está na versão {VERSAO}.")
+            # pasta sem permissão de escrita (Arquivos de Programas) ou rede caiu
+            if QMessageBox.question(self, APP, "Não consegui baixar a atualização aqui. "
+                                               "Abrir a página de download?") == QMessageBox.Yes:
+                import webbrowser
+                webbrowser.open(self.pagina)
+            return
+        trocar_e_reiniciar(res)
 
     def _icones_cursor(self):
         """Prévia de cada estilo na própria lista, já com a cor do rastro."""
@@ -1605,6 +2157,7 @@ class Ajustes(QWidget):
         self.cfg["perfis"] = guardados
         self.cfg["atalhos"] = atalhos
         self.cfg["gestos"] = gestos  # como os atalhos: o usuário escreveu, não é aparência
+        self.aplicar_tema()
         iniciar_com_windows(False)  # o padrão é desligado: tira do registro também
         salvar(self.cfg)
         self._recarregar_controles()
@@ -1621,7 +2174,8 @@ class Ajustes(QWidget):
             return
         nome = nome.strip()
         self.cfg["perfis"][nome] = {k: self.cfg[k] for k in PADRAO
-                                    if k not in ("perfis", "atalhos", "gestosLigados", "gestos")}
+                                    if k not in ("perfis", "atalhos", "gestosLigados", "gestos",
+                                                 "temaApp", "procurarAtualizacao")}
         salvar(self.cfg)
         self.combo.clear()
         self.combo.addItems(self._nomes_perfis())
@@ -1711,7 +2265,10 @@ def main():
 
     janela = Ajustes(cfg, rastro, atalhos, aplicar)
     janela.setWindowIcon(ic)
+    janela.aplicar_tema()
     janela.show()
+    if cfg["procurarAtualizacao"]:
+        QTimer.singleShot(4000, lambda: janela.procurar_atualizacao(False))
 
     falhas = atalhos.registrar(cfg["atalhos"])
     if falhas and atalhos.disponivel:

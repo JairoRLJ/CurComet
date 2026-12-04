@@ -333,7 +333,29 @@ perigo de travar o mouse da máquina se a função de retorno demorar.
 
 1. **Licenciamento.** Merchant of record + validação por servidor.
 
-### Lista do Jairo de 2026-12-04 (para as próximas sessões; nada feito ainda)
+### Lista do Jairo de 2026-12-04 — feita na 2.3.0 (2026-12-04), detalhes abaixo
+
+Estado da 2.3.0 (no `main`):
+- Testado com cópia do código e Qt de verdade (`teste_230.py` no scratchpad, 16 casos +
+  folha de imagens conferida a olho): ar/fogo/Zzz por estilo de cursor, Zzz desliga o
+  fluxo, opacidade, degradês preto-branco e personalizado, os 6 temas montam,
+  comparação de versões, respostas da procura (nova, igual, sem rede) e a consulta
+  real à API do GitHub. Os 24 testes de gestos continuam passando.
+- **Não testado:** o download e a troca do `.exe` (`trocar_e_reiniciar`, um `.bat` que
+  tenta `move` por ~30 s e reabre) — só dá para testar quando houver um release mais
+  novo que o instalado. Pasta sem permissão de escrita cai em "abrir a página".
+- A atualização só acha releases cujo `.exe` tenha "windows" no nome (ou qualquer
+  `.exe`); o `build.yml` agora renomeia para `CurComet-<versão>-Windows.exe`.
+- O cogumelo é uma amanita sem rosto, desenho próprio (não o do Mario), por causa da
+  marca da Nintendo num app vendido.
+- Degradê com cor escura (lightness < 70) pinta o corpo por cima (SourceOver), porque
+  somar luz preta não aparece.
+- Ar/fogo/Zzz deixam o timer a 30 quadros com o cursor parado (antes ficava a 20 por
+  segundo sem repintar). Custo de CPU não medido.
+- **Não espelhado no protótipo** (opacidade, degradês novos, penas, folhas, bolas,
+  cogumelo, enfeites, temas do app).
+
+Lista original:
 
 1. **Transparência:** controle de opacidade do rastro.
 2. **Atualização pelo app:** verificar a versão nova (API de releases do GitHub,
