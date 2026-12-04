@@ -333,6 +333,33 @@ perigo de travar o mouse da máquina se a função de retorno demorar.
 
 1. **Licenciamento.** Merchant of record + validação por servidor.
 
+### Lista do Jairo de 2026-12-04 (para as próximas sessões; nada feito ainda)
+
+1. **Transparência:** controle de opacidade do rastro.
+2. **Atualização pelo app:** verificar a versão nova (API de releases do GitHub,
+   `releases/latest`) e atualizar por dentro. Armadilha: um `.exe` não se substitui
+   enquanto está aberto; é preciso baixar ao lado, fechar e trocar (script ou segundo
+   processo). Sem assinatura de código, o `.exe` baixado volta a passar pelo SmartScreen.
+3. **Cursor em repouso por mais de 30 s:** animação parecida com o emoji 💤 saindo do
+   cursor.
+4. **Fluxo saindo do cursor** (pode ligar e desligar), só com os cursores do app:
+   - Cursores com "perninha": traços retos, pequenos e translúcidos no contorno, como
+     ar passando por um foguete. Continuam mesmo com o cursor parado.
+   - Cursores sem perninha: fogo de foguete decolando, na posição da perninha e no
+     sentido do movimento. Também constante, mesmo parado.
+   - Os dois param quando a animação 💤 (item 3) começa.
+   - 4.1. Mais degradês, incluindo um do preto ao branco, e um "Personalizado…" em que
+     o usuário escolhe duas cores.
+5. **Rastros novos:** penas pequenas flutuando; folhas.
+6. **Cliques novos:** bola de futebol batendo na parede; bola de basquete batendo na
+   parede; "cogumelo vermelho do Mario pulando". Atenção: o cogumelo do Mario é
+   desenho da Nintendo; num app vendido, fazer um cogumelo original (forma e
+   pintas diferentes), não a cópia. Combinar com o Jairo antes.
+7. **Tema do aplicativo:** além de claro e escuro, opções parcialmente translúcidas e
+   botões coloridos em degradê.
+8. **Reorganizar a janela de ajustes** em grupos, como o protótipo (traço, cor,
+   movimento…).
+
 O **modo apresentação** (holofote, zoom, anotações, intervalo, gravação) saiu deste
 projeto: vai ser outro. O protótipo continua com essa parte, como referência.
 
