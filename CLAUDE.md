@@ -333,6 +333,20 @@ perigo de travar o mouse da máquina se a função de retorno demorar.
 
 1. **Licenciamento.** Merchant of record + validação por servidor.
 
+### Versão 2.4.0 (no `main`, ainda sem release) — pedido de 2026-12-04
+
+- Estilos `dardo`, `dardo-claro` (inspirados num cursor vermelho de duas faces que o
+  Jairo mandou), `mac`, `mac-s`, `arco-iris`. Bico sempre em (5,3), que é o ponto quente
+  gravado no `.cur`.
+- `FORMAS` + `forma_cursor()`: arestas de trás (ar) e base (fogo) por formato; "windows"
+  é uma medida aproximada da seta padrão (esquema de cursor maior fica fora do lugar).
+- `fluxoTipo` (auto/ar/fogo), `fluxoQualquer`, `zzzTempo`. Ar sai na direção `SAIDA`
+  (0.91, 0.41), como o Jairo marcou em vermelho numa imagem; em movimento, contra o
+  movimento.
+- Testado com imagens geradas (`teste_cursores.py`): estilos, tipo de jato por estilo,
+  seta do Windows com e sem a opção, dormir em 5 s. Não espelhado no protótipo.
+- Já existia: no estilo "contorno-s" a sombra aparece como enchimento cinza.
+
 ### Lista do Jairo de 2026-12-04 — feita na 2.3.0 (2026-12-04), detalhes abaixo
 
 Estado da 2.3.0 (publicada em 2026-12-04):

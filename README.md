@@ -24,6 +24,16 @@ pythonw curcomet.py
 
 `pythonw` em vez de `python` evita a janela preta de console atrás do programa.
 
+## O que mudou na versão 2.4
+
+- **Cursores novos:** Dardo e Dardo de borda clara (duas faces, como papel dobrado),
+  Estilo Mac (com e sem perninha, borda branca) e Arco-íris.
+- **Jato de foguete com qualquer cursor:** opção para usar também com a seta do Windows,
+  e escolha entre Automático, Ar ou Fogo.
+- O **ar** ficou menor, meio translúcido, na cor do rastro, e sai de trás da seta, para
+  baixo e à direita.
+- **Tempo para dormir** ajustável (de 5 s a 10 min).
+
 ## O que mudou na versão 2.3
 
 - **Janela de ajustes reorganizada** em grupos (Cor do rastro, Traço, Movimento…), com as
