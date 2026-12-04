@@ -24,6 +24,16 @@ pythonw curcomet.py
 
 `pythonw` em vez de `python` evita a janela preta de console atrás do programa.
 
+## O que mudou na versão 2.2
+
+- **Gestos com Ctrl:** segure o Ctrl, desenhe com o mouse e solte.
+  - Círculo no sentido horário (uma volta a uma volta e meia): **F5**
+  - Círculo no sentido anti-horário: **Voltar** (Alt+←)
+  - **Z**: **Desfazer** (Ctrl+Z)
+- Na aba **Gestos** cada um pode virar outra combinação de teclas, um site ou um
+  programa, ou ficar vazio. Os gestos funcionam mesmo com o rastro desligado, mas não
+  em tela cheia. Com um botão do mouse apertado (Ctrl+clique, Ctrl+arrastar) não há gesto.
+
 ## O que mudou na versão 2.1.1
 
 - **Degradê** no rastro, com seis paletas prontas (Aurora, Pôr do sol, Oceano, Lavanda,

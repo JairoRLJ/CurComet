@@ -19,12 +19,12 @@ from PySide6.QtGui import (QAction, QColor, QCursor, QGuiApplication, QIcon, QIm
                            QPen, QPixmap, QPolygonF)
 from PySide6.QtWidgets import (QApplication, QCheckBox, QColorDialog, QComboBox,
                                QDialog, QGridLayout, QHBoxLayout, QInputDialog,
-                               QLabel, QMenu, QMessageBox, QPushButton, QSlider,
+                               QLabel, QLineEdit, QMenu, QMessageBox, QPushButton, QSlider,
                                QSystemTrayIcon, QTabWidget, QTextBrowser,
                                QVBoxLayout, QWidget)
 
 APP = "CurComet"
-VERSAO = "2.1.1"
+VERSAO = "2.2.0"
 CONFIG = Path.home() / ".curcomet.json"
 
 # Degradês: cada um anda num arco curto do círculo de cores (cores análogas),
@@ -65,6 +65,8 @@ PADRAO = {
     "iniciarComWindows": False,
     "atalhos": {"ligar": "Ctrl+Alt+C"},
     "perfis": {},
+    "gestosLigados": True,  # desenhar com o Ctrl apertado dispara uma ação
+    "gestos": {"horario": "F5", "antihorario": "Alt+Left", "z": "Ctrl+Z"},
 }
 
 ACOES = {"ligar": "Ligar/desligar o rastro"}
@@ -90,7 +92,7 @@ def carregar():
     except Exception:
         return s  # primeira execução, ou arquivo corrompido: cai no padrão
     for k, v in gravado.items():
-        if k in ("atalhos", "perfis") and isinstance(v, dict):
+        if k in ("atalhos", "perfis", "gestos") and isinstance(v, dict):
             s[k].update(v)
         elif k in s:
             s[k] = v
@@ -598,6 +600,114 @@ def botao_esquerdo_apertado():
     return bool(ctypes.windll.user32.GetAsyncKeyState(0x01) & 0x8000)
 
 
+# --------------------------------------------------------------------------
+# gestos com Ctrl: desenhe com o Ctrl apertado e solte
+# --------------------------------------------------------------------------
+
+GESTOS = {"horario": "Círculo no sentido horário",
+          "antihorario": "Círculo no sentido anti-horário",
+          "z": "Z"}
+
+
+def tecla_apertada(vk):
+    if sys.platform != "win32":
+        return False
+    import ctypes
+    return bool(ctypes.windll.user32.GetAsyncKeyState(vk) & 0x8000)
+
+
+def _simplificar(pts, eps):
+    """Ramer–Douglas–Peucker: fica só com as quinas do traço."""
+    if len(pts) < 3:
+        return pts
+    (x1, y1), (x2, y2) = pts[0], pts[-1]
+    dx, dy = x2 - x1, y2 - y1
+    c = math.hypot(dx, dy) or 1e-9
+    i, d = max(((i, abs(dy * (x - x1) - dx * (y - y1)) / c)
+                for i, (x, y) in enumerate(pts[1:-1], 1)), key=lambda t: t[1])
+    if d <= eps:
+        return [pts[0], pts[-1]]
+    return _simplificar(pts[:i + 1], eps)[:-1] + _simplificar(pts[i:], eps)
+
+
+def reconhecer_gesto(pts):
+    """'horario', 'antihorario', 'z' ou None. pts em coordenadas de tela (y para baixo)."""
+    if len(pts) < 6:
+        return None
+    xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+    larg, alt = max(xs) - min(xs), max(ys) - min(ys)
+    if max(larg, alt) < 60:  # tremido ou movimento curto não é gesto
+        return None
+    # círculo/espiral: soma do ângulo percorrido em volta do centro do desenho
+    cx, cy = sum(xs) / len(xs), sum(ys) / len(ys)
+    total, ant = 0.0, None
+    for x, y in pts:
+        if math.hypot(x - cx, y - cy) < 8:
+            continue  # perto do centro o ângulo pula à toa
+        a = math.atan2(y - cy, x - cx)
+        if ant is not None:
+            total += (a - ant + math.pi) % math.tau - math.pi
+        ant = a
+    graus = math.degrees(total)
+    if 320 <= abs(graus) <= 900 and min(larg, alt) > 0.4 * max(larg, alt):
+        return "horario" if graus > 0 else "antihorario"  # y para baixo: positivo = horário
+    # Z: três traços — direita, diagonal para baixo e esquerda, direita
+    q = _simplificar(pts, 0.12 * max(larg, alt))
+    if len(q) == 4:
+        d = [(b[0] - a[0], b[1] - a[1]) for a, b in zip(q, q[1:])]
+        reto = lambda v: v[0] > 0 and abs(v[1]) < 0.6 * v[0]
+        if reto(d[0]) and reto(d[2]) and d[1][0] < 0 and d[1][1] > 0.4 * abs(d[1][0]):
+            return "z"
+    return None
+
+
+TECLAS = {"left": 0x25, "up": 0x26, "right": 0x27, "down": 0x28, "enter": 0x0D,
+          "esc": 0x1B, "tab": 0x09, "space": 0x20, "backspace": 0x08, "del": 0x2E,
+          "delete": 0x2E, "home": 0x24, "end": 0x23, "pgup": 0x21, "pgdown": 0x22,
+          "voltar": 0xA6, "avançar": 0xA7, "avancar": 0xA7}
+MODIFICADORES = {"ctrl": 0x11, "alt": 0x12, "shift": 0x10, "win": 0x5B, "meta": 0x5B}
+ESTENDIDAS = {0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x2E, 0x5B}
+
+
+def partir_teclas(texto):
+    """'Alt+Left' -> [0x12, 0x25]. None se alguma parte não for reconhecida."""
+    vks = []
+    for parte in [t.strip().lower() for t in str(texto).split("+") if t.strip()]:
+        if parte in MODIFICADORES:
+            vks.append(MODIFICADORES[parte])
+        elif parte in TECLAS:
+            vks.append(TECLAS[parte])
+        elif len(parte) == 1 and parte.isalnum() and parte.isascii():
+            vks.append(ord(parte.upper()))
+        elif parte.startswith("f") and parte[1:].isdigit() and 1 <= int(parte[1:]) <= 24:
+            vks.append(0x70 + int(parte[1:]) - 1)
+        else:
+            return None
+    return vks or None
+
+
+def executar_acao(texto):
+    """Combinação de teclas ('F5', 'Alt+Left'), site (http…) ou programa/arquivo."""
+    t = str(texto).strip()
+    if not t or sys.platform != "win32":
+        return False
+    import ctypes
+    import os
+    vks = partir_teclas(t)
+    if vks is None:
+        try:
+            os.startfile(t)  # o Windows abre site no navegador e programa/arquivo normalmente
+            return True
+        except OSError:
+            return False
+    u = ctypes.windll.user32
+    for vk in vks:
+        u.keybd_event(vk, 0, 1 if vk in ESTENDIDAS else 0, 0)
+    for vk in reversed(vks):
+        u.keybd_event(vk, 0, (1 if vk in ESTENDIDAS else 0) | 2, 0)  # 2 = KEYEVENTF_KEYUP
+    return True
+
+
 class Rastro(QWidget):
     """Camada transparente, sempre no topo e atravessável pelo clique."""
 
@@ -615,6 +725,7 @@ class Rastro(QWidget):
         self.t = time.monotonic()
         self.checagem = 0.0
         self.pausado = False
+        self.gesto = None         # (início, pontos) enquanto o Ctrl está apertado
 
         self.setWindowFlags(
             Qt.FramelessWindowHint
@@ -728,9 +839,12 @@ class Rastro(QWidget):
             self.checagem = agora
             self.pausado = tela_cheia_ativa()
 
+        # gesto funciona com o rastro desligado, mas não em tela cheia
+        gesto = not self.pausado and self._gesto(agora)
+
         if not self.cfg["ligado"] or self.pausado:
             self._limpar()
-            self.timer.setInterval(200)
+            self.timer.setInterval(self._intervalo() if gesto else 200)
             return
 
         apertado = botao_esquerdo_apertado()
@@ -744,7 +858,7 @@ class Rastro(QWidget):
         if (parado and not self.restos and not self.explosoes
                 and len(self.pontos) <= 2):
             self.velocidade = 0.0
-            self.timer.setInterval(50)
+            self.timer.setInterval(self._intervalo() if gesto else 50)
             if not self.cfg["bolaParado"]:
                 self._limpar()
             return
@@ -777,6 +891,30 @@ class Rastro(QWidget):
         self.restos = [s for s in self.restos if s.passo(dt)]
         self.explosoes = [e for e in self.explosoes if e.passo(dt)]
         self._repintar()
+
+    def _gesto(self, agora):
+        """Junta o desenho enquanto o Ctrl está apertado; ao soltar, executa a ação."""
+        if not self.cfg["gestosLigados"]:
+            self.gesto = None
+            return False
+        if tecla_apertada(0x11):
+            if self.gesto is None:
+                self.gesto = (agora, [])
+            ini, pts = self.gesto
+            if pts is not None:
+                # Ctrl+clique/arrastar ou Ctrl segurado por muito tempo não é gesto
+                if agora - ini > 2.5 or any(tecla_apertada(b) for b in (0x01, 0x02, 0x04)):
+                    self.gesto = (ini, None)
+                else:
+                    pts.append(self._cursor())
+            return True
+        if self.gesto is not None:
+            pts, self.gesto = self.gesto[1], None
+            g = reconhecer_gesto(pts) if pts else None
+            acao = self.cfg["gestos"].get(g, "") if g else ""
+            if acao:
+                QTimer.singleShot(0, lambda: executar_acao(acao))
+        return False
 
     # -- desenho ----------------------------------------------------------
 
@@ -1182,6 +1320,7 @@ class Ajustes(QWidget):
         abas.addTab(self._aba_rastro(), "Rastro")
         abas.addTab(self._aba_efeitos(), "Efeitos")
         abas.addTab(self._aba_atalhos(), "Atalhos")
+        abas.addTab(self._aba_gestos(), "Gestos")
         abas.addTab(self._aba_sistema(), "Sistema")
         v.addWidget(abas)
 
@@ -1270,6 +1409,32 @@ class Ajustes(QWidget):
             self.aviso.setText("Atalhos globais só funcionam no Windows por enquanto.")
         v.addStretch(1)
         return w
+
+    def _aba_gestos(self):
+        w = QWidget()
+        v = QVBoxLayout(w)
+        self.controles["gestosLigados"] = self._caixa(
+            v, "gestosLigados", "Gestos com Ctrl ligados")
+        v.addWidget(QLabel("Segure o Ctrl, desenhe com o mouse e solte o Ctrl. O círculo "
+                           "precisa de uma volta inteira (até uma volta e meia)."))
+        g = QGridLayout()
+        for r, (nome, rotulo) in enumerate(GESTOS.items()):
+            g.addWidget(QLabel(rotulo), r, 0)
+            e = QLineEdit(self.cfg["gestos"].get(nome, ""))
+            e.setPlaceholderText("nada")
+            e.editingFinished.connect(lambda n=nome, e=e: self._set_gesto(n, e.text()))
+            g.addWidget(e, r, 1)
+        v.addLayout(g)
+        nota = QLabel("Escreva teclas (F5, Alt+Left, Ctrl+Shift+T, Voltar), um site "
+                      "(https://…) ou o caminho de um programa. Vazio não faz nada.")
+        nota.setWordWrap(True)
+        v.addWidget(nota)
+        v.addStretch(1)
+        return w
+
+    def _set_gesto(self, nome, texto):
+        self.cfg["gestos"][nome] = texto.strip()
+        salvar(self.cfg)
 
     def _aba_efeitos(self):
         w = QWidget()
@@ -1435,10 +1600,11 @@ class Ajustes(QWidget):
 
     def _restaurar(self):
         guardados = self.cfg["perfis"]
-        atalhos = dict(self.cfg["atalhos"])
+        atalhos, gestos = dict(self.cfg["atalhos"]), dict(self.cfg["gestos"])
         self.cfg.update(json.loads(json.dumps(PADRAO)))
         self.cfg["perfis"] = guardados
         self.cfg["atalhos"] = atalhos
+        self.cfg["gestos"] = gestos  # como os atalhos: o usuário escreveu, não é aparência
         iniciar_com_windows(False)  # o padrão é desligado: tira do registro também
         salvar(self.cfg)
         self._recarregar_controles()
@@ -1455,7 +1621,7 @@ class Ajustes(QWidget):
             return
         nome = nome.strip()
         self.cfg["perfis"][nome] = {k: self.cfg[k] for k in PADRAO
-                                    if k not in ("perfis", "atalhos")}
+                                    if k not in ("perfis", "atalhos", "gestosLigados", "gestos")}
         salvar(self.cfg)
         self.combo.clear()
         self.combo.addItems(self._nomes_perfis())
