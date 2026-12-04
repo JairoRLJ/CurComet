@@ -50,11 +50,11 @@ NeonTrail nem dos cursores dele. Mantenha assim.
   mesmo número e envie a tag. O workflow compila e anexa `CurComet.exe` a um Release.
   Commit sem tag não gera `.exe`.
 - Releases publicados: `v1.0.0` (Cometa.exe, versão 1), `v2.0.0` (com o defeito da
-  pausa, ver abaixo), `v2.0.1` (com o defeito do WhatsApp), `v2.1.0`, `v2.1.1` (atual, 2026-12-03). A 2.2.0 (gestos) está no `main`, sem tag.
+  pausa, ver abaixo), `v2.0.1` (com o defeito do WhatsApp), `v2.1.0`, `v2.1.1`, `v2.2.0` (atual, gestos, 2026-12-04).
 - Não existe `gh` instalado nesta máquina; o estado dos builds se lê pela API pública
   (`api.github.com/repos/JairoRLJ/CurComet/actions/runs`).
 
-## Versão 2.2.0 — gestos com Ctrl (no `main`, ainda sem release)
+## Versão 2.2.0 — gestos com Ctrl (publicada em 2026-12-04)
 
 Pedido do Jairo em 2026-12-03, feito direto no app (não está no protótipo: não é desenho).
 - `PADRAO`: `gestosLigados` e `gestos` = {horario: F5, antihorario: Alt+Left, z: Ctrl+Z}.
