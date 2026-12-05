@@ -24,6 +24,19 @@ pythonw curcomet.py
 
 `pythonw` em vez de `python` evita a janela preta de console atrás do programa.
 
+## O que mudou na versão 2.5
+
+- **Cada estilo de cursor virou um conjunto completo:** seta, texto (I), mira, seta para
+  cima, caneta, as quatro setas de redimensionar borda, mover, proibido e ajuda, todos no
+  mesmo desenho. A mão de link e o alfinete continuam os do Windows.
+- **Carregando:** no lugar do círculo de espera fica a seta, e o efeito do cursor (ar,
+  fogo, fumaça ou esteira) mostra que o Windows está ocupado. Há uma opção para mostrar
+  o efeito sempre.
+- **Efeitos:** ar, fogo e a nova **fumaça** saem na inclinação da seta. A **esteira** (o ar
+  pelo contorno da 2.3) voltou e vira com o movimento.
+- **Estilos novos:** Mac com borda preta (com e sem perninha), Linux escuro e Linux claro.
+  O Arco-íris saiu.
+
 ## O que mudou na versão 2.4
 
 - **Cursores novos:** Dardo e Dardo de borda clara (duas faces, como papel dobrado),

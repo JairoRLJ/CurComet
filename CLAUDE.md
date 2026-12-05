@@ -50,7 +50,7 @@ NeonTrail nem dos cursores dele. Mantenha assim.
   mesmo número e envie a tag. O workflow compila e anexa `CurComet.exe` a um Release.
   Commit sem tag não gera `.exe`.
 - Releases publicados: `v1.0.0` (Cometa.exe, versão 1), `v2.0.0` (com o defeito da
-  pausa, ver abaixo), `v2.0.1` (com o defeito do WhatsApp), `v2.1.0`, `v2.1.1`, `v2.2.0` (gestos), `v2.3.0` (primeiro com `.exe` chamado `CurComet-<versão>-Windows.exe`), `v2.4.0` (atual, 2026-12-04).
+  pausa, ver abaixo), `v2.0.1` (com o defeito do WhatsApp), `v2.1.0`, `v2.1.1`, `v2.2.0` (gestos), `v2.3.0` (primeiro com `.exe` chamado `CurComet-<versão>-Windows.exe`), `v2.4.0` (2026-12-04), `v2.5.0` (pronta, ainda não publicada).
 - Não existe `gh` instalado nesta máquina; o estado dos builds se lê pela API pública
   (`api.github.com/repos/JairoRLJ/CurComet/actions/runs`).
 
@@ -332,6 +332,25 @@ dia o polling do clique não bastar, a alternativa é o gancho `WH_MOUSE_LL`, co
 perigo de travar o mouse da máquina se a função de retorno demorar.
 
 1. **Licenciamento.** Merchant of record + validação por servidor.
+
+### Versão 2.5.0 (código pronto, não publicada) — pedido de 2026-12-04
+
+- `PAPEIS`: cada estilo grava 14 cursores do Windows (OCR_*), com ponto quente próprio.
+  Mão de link (32649), alfinete e pessoa ficam os do Windows: o Jairo excluiu "link, pin"
+  do redesenho. Espera (32514) e trabalhando (32650) são a própria seta.
+- `carregando()`: compara `GetCursorInfo().hCursor` com `LoadCursorW(None, 32514/32650)`.
+  Testado: a alça não muda depois de `SetSystemCursor`. O efeito só aparece carregando,
+  a não ser com `fluxoSempre`. Não testado com um programa de verdade ocupado.
+- Símbolos (`simbolo()`, `_selo()`) desenhados no traço das imagens de referência que o
+  Jairo mandou (cursores do macOS): forma cheia + borda. `_pintar_forma` aplica o estilo.
+- Direção: ar, fogo e fumaça sempre em `EIXO` (0.445, 0.897), dardo em `EIXO_DARDO`. O
+  `SAIDA` da 2.4 estava errado ("vento da esquerda para a direita", disse o Jairo).
+  `esteira` é o ar da 2.3.0 (contorno inteiro, contra o movimento quando anda).
+- Estilos `mac-preto`, `mac-preto-s`, `linux`, `linux-claro`; `arco-iris` removido (quem
+  tinha volta para "sistema").
+- Testado (`teste_250.py`, 20 casos; `teste_cursores.py`, `teste_230.py` com
+  `fluxoSempre`; `teste_gestos.py`): todos ok. Prancha de 17 estilos × 14 papéis
+  conferida em fundo branco e azul. Não espelhado no protótipo.
 
 ### Versão 2.4.0 (publicada em 2026-12-04) — pedido de 2026-12-04
 

@@ -16,9 +16,9 @@ from pathlib import Path
 
 from PySide6.QtCore import (QAbstractNativeEventFilter, QObject, QPoint, QPointF, QRect,
                             QRectF, QSize, Qt, QTimer, Signal)
-from PySide6.QtGui import (QAction, QColor, QCursor, QGuiApplication, QIcon, QImage,
+from PySide6.QtGui import (QAction, QColor, QCursor, QFont, QGuiApplication, QIcon, QImage,
                            QKeySequence, QLinearGradient, QPainter, QPainterPath,
-                           QPen, QPixmap, QPolygonF)
+                           QPainterPathStroker, QPen, QPixmap, QPolygonF, QTransform)
 from PySide6.QtWidgets import (QApplication, QCheckBox, QColorDialog, QComboBox,
                                QDialog, QFrame, QGridLayout, QGroupBox, QHBoxLayout,
                                QInputDialog, QScrollArea,
@@ -27,7 +27,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QColorDialog, QComboBox,
                                QVBoxLayout, QWidget)
 
 APP = "CurComet"
-VERSAO = "2.4.0"
+VERSAO = "2.5.0"
 REPO = "JairoRLJ/CurComet"
 CONFIG = Path.home() / ".curcomet.json"
 
@@ -80,8 +80,9 @@ PADRAO = {
     "gestos": {"horario": "F5", "antihorario": "Alt+Left", "z": "Ctrl+Z"},
     "opacidade": 100,       # % do rastro inteiro (menos = mais transparente)
     "degradeProprio": ["#ff4fd8", "#3ad6ff"],
-    "fluxo": True,          # ar/fogo de foguete em volta do cursor
-    "fluxoTipo": "auto",    # auto (ar com perninha, fogo sem), ar ou fogo
+    "fluxo": True,          # efeito de carregamento no cursor (ar, fogo, fumaça, esteira)
+    "fluxoTipo": "auto",    # auto (ar com perninha, fogo sem) ou uma chave de TIPOS_JATO
+    "fluxoSempre": False,   # mostra o efeito sempre, não só com o cursor de espera
     "fluxoQualquer": False, # também com a seta do Windows, não só com os estilos do app
     "zzz": True,            # Zzz saindo do cursor parado
     "zzzTempo": 30,         # s parado até o cursor "dormir"
@@ -885,6 +886,31 @@ def lado_cursor():
     return max(32, min(256, ctypes.windll.user32.GetSystemMetrics(13)))
 
 
+_ESPERA = []  # alças dos cursores de espera do sistema (ocupado e trabalhando)
+
+
+def carregando():
+    """True se o Windows está mostrando o cursor de espera: o efeito faz o papel do círculo."""
+    if sys.platform != "win32":
+        return False
+    import ctypes
+    u = ctypes.windll.user32
+    if not _ESPERA:
+        from ctypes import wintypes
+
+        class Info(ctypes.Structure):
+            _fields_ = [("cbSize", wintypes.DWORD), ("flags", wintypes.DWORD),
+                        ("hCursor", ctypes.c_void_p), ("pt", wintypes.POINT)]
+        ci = Info()
+        ci.cbSize = ctypes.sizeof(Info)
+        # a alça do cursor do sistema não muda com SetSystemCursor, só o desenho
+        u.LoadCursorW.restype = ctypes.c_void_p
+        u.LoadCursorW.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+        _ESPERA.extend([ci, {u.LoadCursorW(None, i) for i in (32514, 32650)}])
+    ci, alcas = _ESPERA
+    return bool(u.GetCursorInfo(ctypes.byref(ci))) and ci.hCursor in alcas
+
+
 # Por formato de seta (unidades de 32, bico em 5,3): "traseiras" são as arestas de
 # trás, de onde o ar sai; "base" é onde fica (ou ficaria) a perninha, de onde sai o fogo.
 FORMAS = {
@@ -898,7 +924,12 @@ FORMAS = {
     "windows": {"traseiras": [((16, 14), (11, 14)), ((12, 22), (14, 21))],
                 "base": ((12, 22), (14, 21))},
 }
-SAIDA = (0.91, 0.41)  # para baixo e à direita, saindo de trás da seta
+# eixo da seta, do bico para trás: ar, fogo e fumaça saem nesta inclinação
+EIXO = (0.445, 0.897)
+EIXO_DARDO = (0.56, 0.83)
+TIPOS_JATO = {"ar": "Ar", "fogo": "Fogo", "fumaca": "Fumaça",
+              "esteira": "Esteira (ar pelo contorno, vira com o movimento)"}
+JATOS_POR_S = {"ar": 20, "fogo": 60, "fumaca": 14, "esteira": 26}
 
 
 def forma_cursor(chave):
@@ -921,6 +952,9 @@ class Jato:
         self.y += self.vy * dt
         if self.tipo == "z":
             self.vx = 14 + 10 * math.sin(self.vida * 3)  # sobe balançando
+        elif self.tipo == "fumaca":  # freia e sobe um pouco, como fumaça
+            self.vx *= 1 - 1.6 * dt
+            self.vy = self.vy * (1 - 1.6 * dt) - 12 * dt
         self.vida -= dt
         return self.vida > 0
 
@@ -932,6 +966,15 @@ class Jato:
             v = math.hypot(self.vx, self.vy) or 1
             traco(p, self.x, self.y, self.x - self.vx / v * self.r, self.y - self.vy / v * self.r,
                   max(1.2, self.r * 0.2), rgba(cor, 0.55 * min(1.0, k * 1.5)))
+        elif self.tipo == "esteira":  # o ar da 2.3.0: claro, somado à tela
+            p.setCompositionMode(QPainter.CompositionMode_Plus)
+            v = math.hypot(self.vx, self.vy) or 1
+            traco(p, self.x, self.y, self.x - self.vx / v * self.r, self.y - self.vy / v * self.r,
+                  1.4, rgba(clarear(cor, 0.6), 0.8 * k))
+        elif self.tipo == "fumaca":  # bolota cinza que cresce e some
+            p.setCompositionMode(QPainter.CompositionMode_SourceOver)
+            cinza = QColor("#8d8f96")
+            bolinha(p, self.x, self.y, self.r * (1 + 1.0 * (1 - k)), rgba(cinza, 0.3 * min(1.0, k * 1.4)))
         elif self.tipo == "fogo":
             p.setCompositionMode(QPainter.CompositionMode_Plus)
             r = self.r * (0.4 + 0.6 * k)
@@ -1165,41 +1208,58 @@ class Rastro(QWidget):
                 self.prox_z = 0.9
                 self.jatos.append(Jato("z", x + 16 * e, y + 4 * e, 14, -24, 2.4, 14 * e))
         elif self.cfg["fluxo"] and (self.cfg["fluxoQualquer"] or (
-                self.cfg["cursor"] in ESTILOS_CURSOR and self.cfg["cursor"] != "sistema")):
+                self.cfg["cursor"] in ESTILOS_CURSOR and self.cfg["cursor"] != "sistema")) and (
+                self.cfg["fluxoSempre"] or carregando()):
             self._soltar_jatos(x, y, dt, e)
         self.jatos = [j for j in self.jatos if j.passo(dt)]
         return bool(self.jatos)
 
     def _soltar_jatos(self, x, y, dt, e):
-        ux, uy = SAIDA
-        rap = math.hypot(*self.vmov)
-        if rap > 150:  # andando: o jato sai do lado contrário ao movimento
-            ux, uy = -self.vmov[0] / rap, -self.vmov[1] / rap
         forma = forma_cursor(self.cfg["cursor"])
         tipo = self.cfg.get("fluxoTipo", "auto")
-        if tipo not in ("ar", "fogo"):
+        if tipo not in TIPOS_JATO:
             tipo = "ar" if forma in ("perna", "windows") else "fogo"
+        ux, uy = EIXO_DARDO if forma == "dardo" else EIXO  # sempre na inclinação da seta
+        if tipo == "esteira":  # regra própria: andando, sai do lado contrário ao movimento
+            rap = math.hypot(*self.vmov)
+            if rap > 150:
+                ux, uy = -self.vmov[0] / rap, -self.vmov[1] / rap
         geo = FORMAS[forma]
-        self.acum += dt * (60 if tipo == "fogo" else 20)  # jatos por segundo
+        self.acum += dt * JATOS_POR_S[tipo]
         while self.acum >= 1:
             self.acum -= 1
-            if tipo == "fogo":  # fogo de foguete onde fica (ou ficaria) a perninha
+            if tipo in ("fogo", "fumaca"):  # sai de onde fica (ou ficaria) a perninha
                 (x1, y1), (x2, y2) = geo["base"]
                 t = random.random()
                 # um pouco para fora: o Windows desenha a seta por cima da camada
                 bx, by = x1 + (x2 - x1) * t + ux * 3, y1 + (y2 - y1) * t + uy * 3
-                a = math.atan2(uy, ux) + random.uniform(-0.35, 0.35)
-                v = 60 + random.random() * 70
-                self.jatos.append(Jato("fogo", x + (bx - 5) * e, y + (by - 3) * e,
-                                       math.cos(a) * v, math.sin(a) * v,
-                                       0.25 + random.random() * 0.25, (3 + 3 * random.random()) * e))
-            else:  # traços curtos de ar saindo das arestas de trás
+                a = math.atan2(uy, ux) + random.uniform(-0.3, 0.3)
+                if tipo == "fogo":
+                    v, vida, r = 60 + random.random() * 70, 0.25 + random.random() * 0.25, 3 + 3 * random.random()
+                else:
+                    v, vida, r = 35 + random.random() * 30, 0.6 + random.random() * 0.3, 1.6 + 1.4 * random.random()
+                self.jatos.append(Jato(tipo, x + (bx - 5) * e, y + (by - 3) * e,
+                                       math.cos(a) * v, math.sin(a) * v, vida, r * e))
+            elif tipo == "ar":  # traços curtos saindo das arestas de trás
                 (x1, y1), (x2, y2) = random.choice(geo["traseiras"])
                 t = random.random()
                 px, py = x1 + (x2 - x1) * t + ux * 2, y1 + (y2 - y1) * t + uy * 2
                 v = 50 + random.random() * 40
                 self.jatos.append(Jato("ar", x + (px - 5) * e, y + (py - 3) * e, ux * v, uy * v,
                                        0.25 + random.random() * 0.2, (2.5 + 3 * random.random()) * e))
+            else:  # esteira: ar passando rente ao contorno inteiro, um pouco para fora
+                pol = {"sem": SETA_S, "dardo": DARDO}.get(forma, SETA)
+                i = random.randrange(len(pol))
+                (x1, y1), (x2, y2) = pol[i], pol[(i + 1) % len(pol)]
+                cx = sum(q[0] for q in pol) / len(pol)
+                cy = sum(q[1] for q in pol) / len(pol)
+                t = random.random()
+                px, py = x1 + (x2 - x1) * t, y1 + (y2 - y1) * t
+                n = math.hypot(px - cx, py - cy) or 1
+                px, py = px + (px - cx) / n * 1.8, py + (py - cy) / n * 1.8
+                v = 90 + random.random() * 70
+                self.jatos.append(Jato("esteira", x + (px - 5) * e, y + (py - 3) * e, ux * v, uy * v,
+                                       0.3 + random.random() * 0.2, (4 + 5 * random.random()) * e))
 
     def _gesto(self, agora):
         """Junta o desenho enquanto o Ctrl está apertado; ao soltar, executa a ação."""
@@ -1340,37 +1400,150 @@ ESTILOS_CURSOR = {
     "flat-s": "Flat sem perninha", "contorno-s": "Contorno sem perninha",
     "duotone-s": "Duotone sem perninha", "relevo-s": "Relevo sem perninha",
     "dardo": "Dardo", "dardo-claro": "Dardo de borda clara",
-    "mac": "Estilo Mac", "mac-s": "Estilo Mac sem perninha", "arco-iris": "Arco-íris",
+    "mac": "Estilo Mac", "mac-s": "Estilo Mac sem perninha",
+    "mac-preto": "Estilo Mac, borda preta", "mac-preto-s": "Mac sem perninha, borda preta",
+    "linux": "Estilo Linux escuro", "linux-claro": "Estilo Linux claro",
 }
 DARDO = [(5, 3), (26, 16.5), (15.5, 18.5), (12.5, 28)]
-ARCO = ["#ff3b47", "#ff9f1a", "#ffe03a", "#3ddc6b", "#3ab8ff", "#8b5cff"]
 SETA = [(5, 3), (5, 25), (11, 19.5), (14.8, 27.5), (18.6, 25.7), (14.9, 18), (23, 17.2)]
 RABO = [(5, 14.5), (5, 25), (11, 19.5)]
 SETA_S = [(5, 3), (5, 24.5), (10.8, 18.9), (22.5, 17.2)]
 RABO_S = [(5, 14), (5, 24.5), (10.8, 18.9)]
-OCR_NORMAL = 32512
+# papel: (OCR_* do Windows, ponto quente em unidades de 32). Mão de link e alfinete ficam os
+# do Windows; espera e trabalhando são a própria seta, o efeito do cursor faz o papel do círculo.
+PAPEIS = {
+    "seta": (32512, (5, 3)), "texto": (32513, (16, 16)), "espera": (32514, (5, 3)),
+    "mira": (32515, (16, 16)), "cima": (32516, (16, 3)), "caneta": (32631, (5, 27)),
+    "nwse": (32642, (16, 16)), "nesw": (32643, (16, 16)), "we": (32644, (16, 16)),
+    "ns": (32645, (16, 16)), "tudo": (32646, (16, 16)), "proibido": (32648, (5, 3)),
+    "trabalhando": (32650, (5, 3)), "ajuda": (32651, (5, 3)),
+}
+COM_SETA = ("seta", "espera", "trabalhando", "ajuda", "proibido")
+ESCURO, CLARO = QColor("#1b1f27"), QColor("#f2f5fa")
+JUNTA = (Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
 
 
-def imagem_cursor(chave, cor, lado):
-    """Seta de 32×32 unidades desenhada em lado×lado px."""
-    sp = chave.endswith("-s")
-    estilo = chave[:-2] if sp else chave
+def _caminho(pontos):
+    c = QPainterPath()
+    c.addPolygon(QPolygonF([QPointF(*q) for q in pontos]))
+    c.closeSubpath()
+    return c
+
+
+def _engrossar(c, largura):
+    """Linha vira forma cheia, para levar contorno como as setas."""
+    s = QPainterPathStroker()
+    s.setWidth(largura)
+    s.setCapStyle(Qt.RoundCap)
+    s.setJoinStyle(Qt.RoundJoin)
+    return s.createStroke(c).simplified()
+
+
+def _seta_dupla(comprimento=24, haste=2.6, cabeca=9.5, ponta=6.5, angulo=0):
+    m, h, H = comprimento / 2, haste / 2, cabeca / 2
+    c = _caminho([(16 - m, 16), (16 - m + ponta, 16 - H), (16 - m + ponta, 16 - h),
+                  (16 + m - ponta, 16 - h), (16 + m - ponta, 16 - H), (16 + m, 16),
+                  (16 + m - ponta, 16 + H), (16 + m - ponta, 16 + h), (16 - m + ponta, 16 + h),
+                  (16 - m + ponta, 16 + H)])
+    return QTransform().translate(16, 16).rotate(angulo).translate(-16, -16).map(c)
+
+
+def simbolo(papel):
+    """Forma de cada papel sem seta, em unidades de 32, no traço das imagens de referência."""
+    if papel in ("we", "ns", "nwse", "nesw"):
+        ang = {"we": 0, "ns": 90, "nwse": 45, "nesw": -45}[papel]
+        return _seta_dupla(26 if ang % 90 else 24, angulo=ang)
+    if papel == "tudo":
+        return _seta_dupla(25, 2.4, 8, 5.5).united(_seta_dupla(25, 2.4, 8, 5.5, 90)).simplified()
+    if papel == "cima":
+        return _caminho([(16, 3), (24, 11.5), (18.2, 11.5), (18.2, 28), (13.8, 28),
+                         (13.8, 11.5), (8, 11.5)])
+    if papel == "texto":  # I com as pontas curvas
+        c = QPainterPath(QPointF(16, 8))
+        c.lineTo(16, 24)
+        for y, dy in ((5.5, 2.5), (26.5, -2.5)):
+            c.moveTo(12, y)
+            c.quadTo(16, y, 16, y + dy)
+            c.quadTo(16, y, 20, y)
+        return _engrossar(c, 1.5)
+    if papel == "mira":
+        c = QPainterPath(QPointF(16, 5))
+        c.lineTo(16, 27)
+        c.moveTo(5, 16)
+        c.lineTo(27, 16)
+        return _engrossar(c, 1.5)
+    if papel == "caneta":  # lápis deitado na diagonal, ponta no ponto quente
+        c = _caminho([(0, 0), (6, -2.8), (24, -2.8), (26.5, -1.5), (26.5, 1.5), (24, 2.8), (6, 2.8)])
+        return QTransform().translate(5, 27).rotate(-45).map(c)
+    raise KeyError(papel)
+
+
+def _selo(papel):
+    """Selo no canto da seta: ? de ajuda ou sinal de proibido."""
+    roda = QPainterPath()
+    roda.addEllipse(QPointF(23.5, 23.5), 6.5, 6.5)
+    if papel == "ajuda":
+        f = QFont("Segoe UI")
+        f.setBold(True)
+        f.setPixelSize(10)
+        g = QPainterPath()
+        g.addText(0, 0, f, "?")
+        r = g.boundingRect()
+        return roda, g.translated(23.5 - r.center().x(), 23.5 - r.center().y())
+    anel = QPainterPath()
+    anel.addEllipse(QPointF(23.5, 23.5), 4.6, 4.6)
+    barra = QTransform().translate(23.5, 23.5).rotate(45).map(_caminho(
+        [(-4.8, -0.9), (4.8, -0.9), (4.8, 0.9), (-4.8, 0.9)]))
+    return roda, roda.subtracted(anel).united(barra).simplified()
+
+
+def _tintas(estilo, c):
+    """(borda, recheio, largura da borda) dos estilos cheios."""
+    if estilo == "relevo":
+        g = QLinearGradient(5, 3, 27, 29)
+        g.setColorAt(0, CLARO)
+        g.setColorAt(1, QColor("#9aa4b4"))
+        return ESCURO, g, 1.0
+    return {"flat": (ESCURO, c, 1.2), "duotone": (CLARO, ESCURO, 1.3),
+            "dardo": (QColor("#2b2b2e"), c, 1.4), "dardo-claro": (CLARO, c, 1.4),
+            "mac": (CLARO, c, 1.3), "mac-preto": (QColor("#000000"), c, 1.3),
+            "linux": (CLARO, QColor("#111316"), 1.2),
+            "linux-claro": (QColor("#111316"), CLARO, 1.2)}.get(estilo, (ESCURO, c, 1.2))
+
+
+def _sombra(p, c):
+    """Sombra projetada: camadas deslocadas no lugar do feDropShadow do SVG."""
+    for dx, dy, a in ((1.0, 1.5, 0.22), (1.4, 2.0, 0.14), (0.6, 1.0, 0.18)):
+        p.fillPath(c.translated(dx, dy), rgba((0, 0, 0), a))
+
+
+def _pintar_forma(p, c, estilo, cor, sombra):
+    if estilo == "contorno":
+        p.strokePath(c, QPen(cor, 2, *JUNTA))
+        return
+    if estilo == "neon":
+        for w, a in ((6, 0.15), (4, 0.3), (2.2, 1.0)):
+            p.strokePath(c, QPen(rgba(cor, a), w, *JUNTA))
+        p.strokePath(c, QPen(QColor("#ffffff"), 0.9, *JUNTA))
+        return
+    if sombra:
+        _sombra(p, c)
+    borda, recheio, w = _tintas(estilo, cor)
+    if estilo == "mac":  # borda escura fina por fora do branco
+        p.strokePath(c, QPen(rgba((0, 0, 0), 0.55), (w + 0.8) * 2, *JUNTA))
+    p.strokePath(c, QPen(borda, w * 2, *JUNTA))  # metade fica por baixo do recheio
+    p.fillPath(c, recheio)
+
+
+def _pintar_seta(p, sp, estilo, c):
     dardo = estilo.startswith("dardo")
     seta = QPolygonF([QPointF(*q) for q in (DARDO if dardo else SETA_S if sp else SETA)])
     rabo = QPolygonF([QPointF(*q) for q in (RABO_S if sp else RABO)])
-    escuro, claro, c = QColor("#1b1f27"), QColor("#f2f5fa"), QColor(cor)
-    img = QImage(lado, lado, QImage.Format_ARGB32_Premultiplied)
-    img.fill(Qt.transparent)
-    p = QPainter(img)
-    p.setRenderHint(QPainter.Antialiasing, True)
-    p.scale(lado / 32, lado / 32)
-    if sp or estilo in ("relevo", "mac", "arco-iris") or dardo:
-        # sombra projetada: camadas deslocadas no lugar do feDropShadow do SVG
+    if sp or dardo or estilo in ("relevo", "mac", "mac-preto", "linux", "linux-claro"):
         p.setPen(Qt.NoPen)
         for dx, dy, a in ((1.0, 1.5, 0.22), (1.4, 2.0, 0.14), (0.6, 1.0, 0.18)):
             p.setBrush(rgba((0, 0, 0), a))
             p.drawPolygon(seta.translated(dx, dy))
-    junta = (Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
     if dardo:
         # duas faces, como papel dobrado: clara em cima, escura embaixo
         cima = QPolygonF([QPointF(*q) for q in (DARDO[0], DARDO[1], DARDO[2])])
@@ -1380,41 +1553,40 @@ def imagem_cursor(chave, cor, lado):
         p.drawPolygon(cima)
         p.setBrush(c.darker(118))
         p.drawPolygon(baixo)
-        p.setPen(QPen(claro if estilo == "dardo-claro" else QColor("#2b2b2e"), 2.2, *junta))
+        p.setPen(QPen(CLARO if estilo == "dardo-claro" else QColor("#2b2b2e"), 2.2, *JUNTA))
         p.setBrush(Qt.NoBrush)
         p.drawPolygon(seta)
-    elif estilo in ("mac", "arco-iris"):
-        if estilo == "arco-iris":
-            g = QLinearGradient(5, 3, 18, 27)
-            for j, cc in enumerate(ARCO):
-                g.setColorAt(j / (len(ARCO) - 1), QColor(cc))
-            p.setBrush(g)
-        else:
-            p.setBrush(c)
-        p.setPen(QPen(rgba((0, 0, 0), 0.55), 3.4, *junta))  # borda escura fina por fora
+    elif estilo == "mac":
+        p.setBrush(c)
+        p.setPen(QPen(rgba((0, 0, 0), 0.55), 3.4, *JUNTA))  # borda escura fina por fora
         p.drawPolygon(seta)
-        p.setPen(QPen(claro, 1.9, *junta))
+        p.setPen(QPen(CLARO, 1.9, *JUNTA))
+        p.drawPolygon(seta)
+    elif estilo in ("mac-preto", "linux", "linux-claro"):
+        borda, recheio, _ = _tintas(estilo, c)
+        p.setBrush(recheio)
+        p.setPen(QPen(borda, 2.0 if estilo == "mac-preto" else 1.7, *JUNTA))
         p.drawPolygon(seta)
     elif estilo == "flat":
-        p.setPen(QPen(escuro, 1.2, *junta))
+        p.setPen(QPen(ESCURO, 1.2, *JUNTA))
         p.setBrush(c)
         p.drawPolygon(seta)
     elif estilo == "contorno":
-        p.setPen(QPen(c, 2, *junta))
+        p.setPen(QPen(c, 2, *JUNTA))
         p.setBrush(Qt.NoBrush)
         p.drawPolygon(seta)
     elif estilo == "duotone":
-        p.setPen(QPen(claro, 1.3, *junta))
-        p.setBrush(escuro)
+        p.setPen(QPen(CLARO, 1.3, *JUNTA))
+        p.setBrush(ESCURO)
         p.drawPolygon(seta)
         p.setPen(Qt.NoPen)
         p.setBrush(c)
         p.drawPolygon(rabo)
     elif estilo == "relevo":
         g = QLinearGradient(5, 3, 16, 27.5)
-        g.setColorAt(0, claro)
+        g.setColorAt(0, CLARO)
         g.setColorAt(1, QColor("#9aa4b4"))
-        p.setPen(QPen(escuro, 1, *junta))
+        p.setPen(QPen(ESCURO, 1, *JUNTA))
         p.setBrush(g)
         p.drawPolygon(seta)
         g2 = QLinearGradient(5, 14.5, 11, 25)
@@ -1426,10 +1598,36 @@ def imagem_cursor(chave, cor, lado):
     else:  # neon: halo largo e fraco no lugar do feGaussianBlur
         p.setBrush(Qt.NoBrush)
         for w, a in ((6, 0.15), (4, 0.3), (2.2, 1.0)):
-            p.setPen(QPen(rgba(c, a), w, *junta))
+            p.setPen(QPen(rgba(c, a), w, *JUNTA))
             p.drawPolygon(seta)
-        p.setPen(QPen(QColor("#ffffff"), 0.9, *junta))
+        p.setPen(QPen(QColor("#ffffff"), 0.9, *JUNTA))
         p.drawPolygon(seta)
+
+
+def imagem_cursor(chave, cor, lado, papel="seta"):
+    """Cursor de 32×32 unidades desenhado em lado×lado px, num dos papéis de PAPEIS."""
+    sp = chave.endswith("-s")
+    estilo = chave[:-2] if sp else chave
+    c = QColor(cor)
+    img = QImage(lado, lado, QImage.Format_ARGB32_Premultiplied)
+    img.fill(Qt.transparent)
+    p = QPainter(img)
+    p.setRenderHint(QPainter.Antialiasing, True)
+    p.scale(lado / 32, lado / 32)
+    sombra = sp or estilo.startswith("dardo") or estilo in (
+        "relevo", "mac", "mac-preto", "linux", "linux-claro")
+    if papel in COM_SETA:
+        _pintar_seta(p, sp, estilo, c)
+        if papel in ("ajuda", "proibido"):
+            roda, glifo = _selo(papel)
+            if papel == "ajuda":
+                _pintar_forma(p, roda, estilo, c, sombra)
+                borda = _tintas(estilo, c)[0] if estilo not in ("contorno", "neon") else c
+                p.fillPath(glifo, borda)
+            else:
+                _pintar_forma(p, glifo, estilo, c, sombra)
+    else:
+        _pintar_forma(p, simbolo(papel), estilo, c, sombra)
     p.end()
     return img
 
@@ -1457,7 +1655,7 @@ def restaurar_cursor():
 
 
 def aplicar_cursor(chave, cor):
-    """Troca a seta do Windows pelo estilo escolhido. Devolve True se conseguiu."""
+    """Troca os cursores do Windows (PAPEIS) pelo estilo escolhido. True se conseguiu."""
     if sys.platform != "win32":
         return False
     if chave not in ESTILOS_CURSOR or chave == "sistema":
@@ -1470,20 +1668,23 @@ def aplicar_cursor(chave, cor):
         from PySide6.QtCore import QBuffer, QByteArray, QIODevice
         u = ctypes.windll.user32
         lado = lado_cursor()
-        dados = QByteArray()
-        buf = QBuffer(dados)
-        buf.open(QIODevice.WriteOnly)
-        imagem_cursor(chave, cor, lado).save(buf, "PNG")
-        png = bytes(dados)
-        q = lado % 256  # no .cur, 256 se escreve 0
-        quente = round(5 * lado / 32), round(3 * lado / 32)
-        cur = struct.pack("<HHHBBBBHHII", 0, 2, 1, q, q, 0, 0, *quente, len(png), 22) + png
-        arq = Path(tempfile.gettempdir()) / "curcomet_cursor.cur"
-        arq.write_bytes(cur)
         u.LoadCursorFromFileW.restype = ctypes.c_void_p
         u.SetSystemCursor.argtypes = [ctypes.c_void_p, ctypes.c_uint]
-        h = u.LoadCursorFromFileW(str(arq))
-        return bool(h) and bool(u.SetSystemCursor(h, OCR_NORMAL))  # o Windows fica com h
+        q = lado % 256  # no .cur, 256 se escreve 0
+        ok = True
+        for papel, (ocr, (hx, hy)) in PAPEIS.items():
+            dados = QByteArray()
+            buf = QBuffer(dados)
+            buf.open(QIODevice.WriteOnly)
+            imagem_cursor(chave, cor, lado, papel).save(buf, "PNG")
+            png = bytes(dados)
+            quente = round(hx * lado / 32), round(hy * lado / 32)
+            cur = struct.pack("<HHHBBBBHHII", 0, 2, 1, q, q, 0, 0, *quente, len(png), 22) + png
+            arq = Path(tempfile.gettempdir()) / f"curcomet_{papel}.cur"
+            arq.write_bytes(cur)
+            h = u.LoadCursorFromFileW(str(arq))
+            ok = bool(h) and bool(u.SetSystemCursor(h, ocr)) and ok  # o Windows fica com h
+        return ok
     except Exception:
         return False
 
@@ -1937,41 +2138,50 @@ class Ajustes(QWidget):
             c.currentIndexChanged.connect(lambda _, k=chave, c=c: self._set(k, c.currentData()))
             self.controles[chave] = c
             if chave == "cursor":
+                # nome longo de estilo não pode alargar a aba (rolagem de lado)
+                c.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+                c.setMinimumContentsLength(16)
                 c.setIconSize(QSize(32, 32))
                 self._icones_cursor()
             g.addWidget(QLabel(rotulo), r, 0)
             g.addWidget(c, r, 1)
+        self.previa_papeis = QLabel()
+        g.addWidget(self.previa_papeis, 3, 1)
+        self._icones_cursor()
         nota = QLabel("Neon é só o traço; os outros temas somam partículas. Fumaça, marca de "
                       "tiro e festa são foscos de propósito. O estilo de cursor troca a seta "
                       "do Windows enquanto o CurComet roda e segue a cor do rastro; ao sair, "
                       "volta o seu.")
         nota.setWordWrap(True)
         nota.setStyleSheet("color:#888")
-        g.addWidget(nota, 3, 0, 1, 2)
+        g.addWidget(nota, 4, 0, 1, 2)
         caixa = QGroupBox("Enfeites do cursor")
         e = QVBoxLayout(caixa)
-        self.controles["fluxo"] = self._caixa(e, "fluxo", "Jato de foguete saindo do cursor")
+        self.controles["fluxo"] = self._caixa(
+            e, "fluxo", "Efeito de carregamento no cursor (no lugar do círculo de espera)")
         linha = QHBoxLayout()
-        linha.addWidget(QLabel("Tipo de jato"))
+        linha.addWidget(QLabel("Efeito"))
         c = QComboBox()
-        for k, nome in (("auto", "Automático (ar com perninha, fogo sem)"),
-                        ("ar", "Ar"), ("fogo", "Fogo")):
+        c.addItem("Automático (ar com perninha, fogo sem)", "auto")
+        for k, nome in TIPOS_JATO.items():
             c.addItem(nome, k)
         c.setCurrentIndex(max(0, c.findData(self.cfg["fluxoTipo"])))
         c.currentIndexChanged.connect(lambda _, c=c: self._set("fluxoTipo", c.currentData()))
         self.controles["fluxoTipo"] = c
         linha.addWidget(c, 1)
         e.addLayout(linha)
+        self.controles["fluxoSempre"] = self._caixa(
+            e, "fluxoSempre", "Mostrar sempre, não só enquanto o Windows está carregando")
         self.controles["fluxoQualquer"] = self._caixa(
             e, "fluxoQualquer", "Também com a seta do Windows (qualquer estilo de cursor)")
         self.controles["zzz"] = self._caixa(e, "zzz", "Zzz quando o cursor fica parado")
         e.addLayout(self._grade(["zzzTempo"]))
-        n2 = QLabel("O jato para quando o Zzz começa.")
+        n2 = QLabel("O efeito para quando o Zzz começa.")
         n2.setWordWrap(True)
         n2.setStyleSheet("color:#888")
         e.addWidget(n2)
-        g.addWidget(caixa, 4, 0, 1, 2)
-        g.setRowStretch(5, 1)
+        g.addWidget(caixa, 5, 0, 1, 2)
+        g.setRowStretch(6, 1)
         return w
 
     def _aba_sistema(self):
@@ -2090,7 +2300,7 @@ class Ajustes(QWidget):
             self._recarregar_controles()
         if chave == "corSistema" and valor:
             self.cfg["paleta"] = ""
-        if chave in ("cor", "corSistema", "paleta"):
+        if chave in ("cor", "corSistema", "paleta", "cursor"):
             self._icones_cursor()
         if chave in ("cor", "corSistema", "paleta", "temaApp"):
             self.aplicar_tema()
@@ -2181,6 +2391,22 @@ class Ajustes(QWidget):
             else:
                 img = imagem_cursor(k, cor, 64)
             c.setItemIcon(i, QIcon(QPixmap.fromImage(img)))
+        rotulo = getattr(self, "previa_papeis", None)
+        if rotulo is None:
+            return
+        k = c.currentData()
+        if k not in ESTILOS_CURSOR or k == "sistema":
+            rotulo.clear()
+            return
+        # todos os cursores do estilo lado a lado, para ver o conjunto
+        lado, papeis = 22, [q for q in PAPEIS if q not in ("espera", "trabalhando")]
+        tira = QImage(lado * len(papeis), lado, QImage.Format_ARGB32_Premultiplied)
+        tira.fill(Qt.transparent)
+        p = QPainter(tira)
+        for i, papel in enumerate(papeis):
+            p.drawImage(i * lado, 0, imagem_cursor(k, cor, lado, papel))
+        p.end()
+        rotulo.setPixmap(QPixmap.fromImage(tira))
 
     def _set_atalho(self, nome, texto):
         self.cfg["atalhos"][nome] = texto
