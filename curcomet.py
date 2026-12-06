@@ -27,7 +27,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QColorDialog, QComboBox,
                                QVBoxLayout, QWidget)
 
 APP = "CurComet"
-VERSAO = "2.5.0"
+VERSAO = "2.5.1"
 REPO = "JairoRLJ/CurComet"
 CONFIG = Path.home() / ".curcomet.json"
 
@@ -1048,7 +1048,10 @@ class Rastro(QWidget):
         for tela in QGuiApplication.screens():
             g = tela.geometry()
             r = g if r is None else r.united(g)
-        self.setGeometry(r)
+        # 1 px a menos em cada borda: cobrindo o monitor inteiro, no topo, o Windows conta
+        # a camada como app em tela cheia (QUNS_BUSY) e outros programas se escondem (WinGlass).
+        # shortcut: monitor do meio sem tocar nenhuma borda do conjunto ainda fica coberto; aí, uma camada por monitor
+        self.setGeometry(r.adjusted(1, 1, -1, -1))
 
     def _atravessar_no_windows(self):
         """Sem isto o overlay engole os cliques no Windows."""

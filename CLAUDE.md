@@ -178,6 +178,13 @@ e, fora isso, verifica se a **janela em foco** cobre o monitor dela
 `WorkerW`). Teste feito com uma cópia: a camada sozinha não pausa; uma janela em
 `showFullScreen()` pausa. **Nunca use QUNS_BUSY para isso.**
 
+**Conflito com o WinGlass, corrigido na 2.5.1 (testado em 2026-12-06):** pelo mesmo
+QUNS_BUSY, o WinGlass (barra de widgets à esquerda da barra de tarefas) escondia os
+widgets enquanto o CurComet rodava. Medido com `EnumWindows`: 3 janelas visíveis do
+`GlassShell.exe` sem a camada, 0 com ela. A camada agora fica 1 px menor em cada borda
+(`_cobrir_telas`): o estado volta a 5 (normal) e os widgets ficam. Limite: um monitor do
+meio que não toque nenhuma borda do conjunto ainda ficaria coberto inteiro.
+
 **Segundo defeito, da 2.0.1, corrigido na 2.0.2 (testado):** clicar no WhatsApp sumia
 com o rastro até clicar em outra janela. O WhatsApp estava **maximizado** no monitor
 vertical, que não tem barra de tarefas (área de trabalho = monitor inteiro). Janela
