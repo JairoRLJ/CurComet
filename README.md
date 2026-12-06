@@ -24,6 +24,15 @@ pythonw curcomet.py
 
 `pythonw` em vez de `python` evita a janela preta de console atrás do programa.
 
+## O que mudou na versão 2.7
+
+- **Menu radial:** Ctrl+Shift+R abre uma roda de atalhos com o centro na ponta do cursor.
+  Tem 4, 5 ou 6 seções. Cada uma tem um ícone (quase 90 para escolher), uma cor própria
+  ou a cor do rastro, e uma ação: teclas, como Win+Shift+S ou PrintScreen, um site ou um
+  programa. A seção sob o cursor ganha um contorno neon. O meio abre os ajustes do menu.
+  Tamanho, fundo e opacidade são ajustáveis.
+- **Cliques novos:** Curtir (um joinha que cresce e estoura) e Corações de live.
+
 ## O que mudou na versão 2.6
 
 - **Janela de ajustes nova:** botões na coluna da esquerda (Rastro, Efeitos, Atalhos,

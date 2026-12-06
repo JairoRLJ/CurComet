@@ -25,11 +25,11 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QColorDialog, QComboBox,
                                QInputDialog, QScrollArea,
                                QLabel, QLineEdit, QMenu, QMessageBox, QPushButton, QSlider,
                                QSystemTrayIcon, QStackedWidget, QTextBrowser,
-                               QButtonGroup, QToolButton,
+                               QButtonGroup, QFileDialog, QToolButton,
                                QVBoxLayout, QWidget)
 
 APP = "CurComet"
-VERSAO = "2.6.0"
+VERSAO = "2.7.0"
 REPO = "JairoRLJ/CurComet"
 CONFIG = Path.home() / ".curcomet.json"
 
@@ -76,7 +76,7 @@ PADRAO = {
     "fps": 60,
     "ligado": True,
     "iniciarComWindows": False,
-    "atalhos": {"ligar": "Ctrl+Alt+C"},
+    "atalhos": {"ligar": "Ctrl+Alt+C", "radial": "Ctrl+Shift+R"},
     "perfis": {},
     "gestosLigados": True,  # desenhar com o Ctrl apertado dispara uma ação
     "gestos": {"horario": "F5", "antihorario": "Alt+Left", "z": "Ctrl+Z"},
@@ -90,9 +90,23 @@ PADRAO = {
     "zzzTempo": 30,         # s parado até o cursor "dormir"
     "temaApp": "sistema",   # aparência da janela de ajustes (TEMAS_APP)
     "procurarAtualizacao": True,
+    "radialLigado": True,   # menu radial: roda de atalhos aberta pelo atalho "radial"
+    "radialSecoes": 6,      # 4, 5 ou 6
+    "radialTamanho": 140,   # raio em px
+    "radialFundo": "#16181f",
+    "radialOpacidade": 88,  # % do fundo da roda
+    "radialCorRastro": False,  # todos os ícones na cor do rastro
+    "radialItens": [
+        {"icone": "camera", "cor": "#3ad6ff", "acao": "Win+Shift+S"},
+        {"icone": "pasta", "cor": "#ffc83a", "acao": "Win+E"},
+        {"icone": "globo", "cor": "#4f8cff", "acao": "https://www.google.com"},
+        {"icone": "tocar", "cor": "#3ddc6b", "acao": "PlayPause"},
+        {"icone": "calculadora", "cor": "#b45cff", "acao": "calc"},
+        {"icone": "cadeado", "cor": "#ff4f6d", "acao": "Win+L"},
+    ],
 }
 
-ACOES = {"ligar": "Ligar/desligar o rastro"}
+ACOES = {"ligar": "Ligar/desligar o rastro", "radial": "Abrir o menu radial"}
 
 PERFIS_FIXOS = {
     "Trabalho": {"largura": 3, "comprimento": 10, "brilho": 5, "halo": 40, "ponta": 5,
@@ -120,6 +134,13 @@ def carregar():
         elif k == "degradeProprio" and not (isinstance(v, list) and len(v) == 2
                                             and all(QColor.isValidColorName(c) for c in v)):
             continue  # arquivo editado à mão com cor inválida: fica o padrão
+        elif k == "radialItens":
+            if isinstance(v, list):  # completa até 6 e só aceita os campos conhecidos
+                for i, item in enumerate(v[:6]):
+                    if isinstance(item, dict):
+                        s[k][i].update({c: str(item[c]) for c in ("icone", "cor", "acao") if c in item})
+        elif k == "radialFundo" and not QColor.isValidColorName(str(v)):
+            continue
         elif k in s:
             s[k] = v
     return s
@@ -529,7 +550,42 @@ EFEITOS = {
     "basquete": {"nome": "Bola de basquete na parede", "dur": 0.8, "aditivo": False,
                  "criar": lambda: []},
     "cogumelo": {"nome": "Cogumelo pulando", "dur": 1.3, "aditivo": False, "criar": lambda: []},
+    "curtir": {"nome": "Curtir (joinha)", "dur": 0.9, "aditivo": False, "criar": lambda: []},
+    "coracoes": {"nome": "Corações de live", "dur": 2.0, "aditivo": False, "arraste": 1.0,
+                 "criar": lambda: _coracoes()},
 }
+
+CORES_CORACAO = ["#ff3b5c", "#ff6fa1", "#ff9f1a", "#b45cff", "#3ab8ff", "#ffd23a"]
+
+
+def _coracoes():
+    """Corações que sobem balançando, um atrás do outro, como os de live."""
+    parts = []
+    for i in range(7):
+        v, atraso = 95 + random.random() * 55, i * 0.07 + random.random() * 0.05
+        parts.append({"x": random.uniform(-16, 16), "y": v * atraso, "vx": 0, "vy": -v, "g": 0,
+                      "atraso": atraso, "r": 9 + random.random() * 7,
+                      "amp": 14 + random.random() * 18, "fase": random.uniform(0, math.tau),
+                      "cor": random.choice(CORES_CORACAO)})
+    return parts
+
+
+def coracao(R):
+    c = QPainterPath(QPointF(0, R * 0.9))
+    c.cubicTo(-R * 1.3, R * 0.1, -R * 0.75, -R * 0.95, 0, -R * 0.4)
+    c.cubicTo(R * 0.75, -R * 0.95, R * 1.3, R * 0.1, 0, R * 0.9)
+    return c
+
+
+def joinha(R):
+    """Mão de polegar para cima (desenho próprio), centrada em 0,0."""
+    c = QPainterPath()
+    c.addRoundedRect(QRectF(-0.95 * R, -0.05 * R, 0.34 * R, 0.95 * R), 0.08 * R, 0.08 * R)
+    c.addRoundedRect(QRectF(-0.52 * R, -0.12 * R, 1.3 * R, 1.02 * R), 0.26 * R, 0.26 * R)
+    dedo = QPainterPath()
+    dedo.addRoundedRect(QRectF(-0.24 * R, -1.0 * R, 0.46 * R, 1.05 * R), 0.22 * R, 0.22 * R)
+    c = c.united(QTransform().translate(-0.1 * R, 0).rotate(14).map(dedo))
+    return c.simplified()
 
 
 def bola_futebol(p, R):
@@ -719,6 +775,41 @@ class Explosao:
             p.rotate(math.degrees(self.ang0) + u * 540)
             (bola_futebol if tipo == "futebol" else bola_basquete)(p, R)
             p.restore()
+        elif tipo == "curtir":
+            # o joinha cresce passando do tamanho, inclina e volta; um estouro de traços em volta
+            u = self.t / self.d["dur"]
+            s = (u / 0.18 * 1.25 if u < 0.18 else 1.25 - (u - 0.18) / 0.14 * 0.25 if u < 0.32
+                 else 1.0)
+            giro = -22 * math.sin(min(1.0, u / 0.32) * math.pi)
+            p.save()
+            p.translate(x, y - 26 - 10 * max(0.0, u - 0.6))
+            p.setOpacity(p.opacity() * min(1.0, (1 - u) / 0.3))
+            p.rotate(giro)
+            p.scale(s, s)
+            p.fillPath(joinha(19), base)
+            p.restore()
+            if 0.12 < u < 0.55:
+                f = (u - 0.12) / 0.43
+                for i in range(8):
+                    a = i / 8 * math.tau - math.pi / 2
+                    r1, r2 = 26 + 24 * f, 32 + 34 * f
+                    traco(p, x + math.cos(a) * r1, y - 26 + math.sin(a) * r1,
+                          x + math.cos(a) * r2, y - 26 + math.sin(a) * r2,
+                          2.4 * (1 - f) + 0.5, rgba(base, 1 - f))
+        elif tipo == "coracoes":
+            p.setPen(Qt.NoPen)
+            for q in self.part:
+                vivo = self.t - q["atraso"]
+                if vivo < 0:
+                    continue
+                s = min(1.0, vivo / 0.15) * (1 + 0.25 * max(0.0, 1 - vivo / 0.3))
+                p.save()
+                p.translate(x + q["x"] + math.sin(vivo * 4 + q["fase"]) * q["amp"] * min(1.0, vivo),
+                            y + q["y"])
+                p.setOpacity(p.opacity() * min(1.0, (self.d["dur"] - self.t) / 0.7))
+                p.scale(s, s)
+                p.fillPath(coracao(q["r"]), QColor(q["cor"]))
+                p.restore()
         elif tipo == "cogumelo":
             # dois pulinhos, o segundo mais baixo; amassa ao tocar o chão
             u = self.t / self.d["dur"]
@@ -832,9 +923,12 @@ def reconhecer_gesto(pts):
 TECLAS = {"left": 0x25, "up": 0x26, "right": 0x27, "down": 0x28, "enter": 0x0D,
           "esc": 0x1B, "tab": 0x09, "space": 0x20, "backspace": 0x08, "del": 0x2E,
           "delete": 0x2E, "home": 0x24, "end": 0x23, "pgup": 0x21, "pgdown": 0x22,
-          "voltar": 0xA6, "avançar": 0xA7, "avancar": 0xA7}
+          "voltar": 0xA6, "avançar": 0xA7, "avancar": 0xA7, "printscreen": 0x2C, "prtsc": 0x2C,
+          "playpause": 0xB3, "nexttrack": 0xB0, "prevtrack": 0xB1, "mute": 0xAD,
+          "volumeup": 0xAF, "volumedown": 0xAE}
 MODIFICADORES = {"ctrl": 0x11, "alt": 0x12, "shift": 0x10, "win": 0x5B, "meta": 0x5B}
-ESTENDIDAS = {0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x2E, 0x5B}
+ESTENDIDAS = {0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x2E, 0x5B,
+              0xAD, 0xAE, 0xAF, 0xB0, 0xB1, 0xB3}
 
 
 def partir_teclas(texto):
@@ -1391,6 +1485,250 @@ class Rastro(QWidget):
 
 
 # --------------------------------------------------------------------------
+# menu radial: roda de atalhos que abre com o centro na ponta do cursor
+# --------------------------------------------------------------------------
+
+FONTE_ICONES = ["Segoe Fluent Icons", "Segoe MDL2 Assets"]  # vêm com o Windows 10/11
+# chave: (nome, código na fonte de ícones do Windows). Conferidos numa imagem, um a um.
+ICONES = {
+    "camera": ("Câmera", 0xE722), "pasta": ("Pasta", 0xE8B7), "novapasta": ("Nova pasta", 0xE8F4),
+    "documento": ("Documento", 0xE8A5), "globo": ("Navegador", 0xE774), "mundo": ("Mundo", 0xE909),
+    "email": ("E-mail", 0xE715), "telefone": ("Telefone", 0xE717), "mensagem": ("Mensagem", 0xE8BD),
+    "comentario": ("Comentário", 0xE70B), "imagem": ("Imagem", 0xE8B9), "foto": ("Foto", 0xE91B),
+    "video": ("Vídeo", 0xE714), "musica": ("Música", 0xE8D6), "fones": ("Fones", 0xE7F6),
+    "microfone": ("Microfone", 0xE720), "volume": ("Volume", 0xE767), "mudo": ("Mudo", 0xE74F),
+    "tocar": ("Tocar", 0xE768), "pausa": ("Pausa", 0xE769), "proxima": ("Próxima", 0xE893),
+    "anterior": ("Anterior", 0xE892), "aleatorio": ("Aleatório", 0xE8B1),
+    "calculadora": ("Calculadora", 0xE8EF), "calendario": ("Calendário", 0xE787),
+    "relogio": ("Relógio", 0xE823), "cronometro": ("Cronômetro", 0xE916),
+    "historico": ("Histórico", 0xE81C), "energia": ("Energia", 0xE7E8), "cadeado": ("Cadeado", 0xE72E),
+    "chave": ("Chave", 0xE8D7), "pessoa": ("Pessoa", 0xE77B), "pessoas": ("Pessoas", 0xE716),
+    "estrela": ("Estrela", 0xE734), "coracao": ("Coração", 0xEB51), "curtir": ("Curtir", 0xE8E1),
+    "raio": ("Raio", 0xE945), "sol": ("Sol", 0xE706), "lua": ("Lua", 0xE708), "nuvem": ("Nuvem", 0xE753),
+    "lapis": ("Lápis", 0xE70F), "paleta": ("Paleta", 0xE790), "pincel": ("Pincel", 0xE771),
+    "fonte": ("Texto", 0xE8D2), "teclado": ("Teclado", 0xE765), "mouse": ("Mouse", 0xE962),
+    "monitor": ("Monitor", 0xE7F4), "notebook": ("Notebook", 0xE7F8), "celular": ("Celular", 0xE8EA),
+    "jogo": ("Jogo", 0xE7FC), "wifi": ("Wi-Fi", 0xE701), "bluetooth": ("Bluetooth", 0xE702),
+    "baixar": ("Baixar", 0xE896), "enviar": ("Enviar", 0xE898), "link": ("Link", 0xE71B),
+    "lista": ("Lista", 0xE71D), "grade": ("Grade", 0xE80A), "janelas": ("Janelas", 0xE7C4),
+    "abrir": ("Abrir fora", 0xE8A7), "casa": ("Casa", 0xE80F), "lupa": ("Lupa", 0xE721),
+    "engrenagem": ("Engrenagem", 0xE713), "escola": ("Escola", 0xE7BE), "livros": ("Livros", 0xE8F1),
+    "livro": ("Livro", 0xE82D), "presente": ("Presente", 0xE719), "carrinho": ("Carrinho", 0xE7BF),
+    "cartao": ("Cartão", 0xE8C7), "banco": ("Banco", 0xE825), "predio": ("Prédio", 0xE731),
+    "grafico": ("Gráfico", 0xE9F9), "copiar": ("Copiar", 0xE8C8), "colar": ("Colar", 0xE77F),
+    "desfazer": ("Desfazer", 0xE7A7), "impressora": ("Impressora", 0xE749), "salvar": ("Salvar", 0xE74E),
+    "lixeira": ("Lixeira", 0xE74D), "atualizar": ("Atualizar", 0xE72C), "trocar": ("Trocar", 0xE8AB),
+    "info": ("Info", 0xE946), "ajuda": ("Ajuda", 0xE897), "alerta": ("Alerta", 0xE7BA),
+    "confirmar": ("Confirmar", 0xE8FB), "fechar": ("Fechar", 0xE711), "mais": ("Mais", 0xE710),
+    "olho": ("Olho", 0xE890), "codigo": ("Código", 0xE943), "terminal": ("Terminal", 0xE756),
+    "saude": ("Saúde", 0xE95E), "cafe": ("Café", 0xEC32), "carro": ("Carro", 0xE804),
+    "sino": ("Sino", 0xEA8F), "bandeira": ("Bandeira", 0xE7C1), "etiqueta": ("Etiqueta", 0xE8EC),
+    "quebracabeca": ("Quebra-cabeça", 0xEA86),
+}
+# (nome, ação para executar_acao, ícone sugerido)
+ACOES_PRONTAS = [
+    ("Captura de tela (recorte)", "Win+Shift+S", "camera"),
+    ("Print Screen", "PrintScreen", "foto"),
+    ("Explorador de arquivos", "Win+E", "pasta"),
+    ("Mostrar a área de trabalho", "Win+D", "monitor"),
+    ("Bloquear o computador", "Win+L", "cadeado"),
+    ("Gerenciador de tarefas", "Ctrl+Shift+Esc", "grafico"),
+    ("Configurações do Windows", "ms-settings:", "engrenagem"),
+    ("Calculadora", "calc", "calculadora"),
+    ("Bloco de notas", "notepad", "documento"),
+    ("Navegador (Google)", "https://www.google.com", "globo"),
+    ("Tocar/pausar mídia", "PlayPause", "tocar"),
+    ("Próxima faixa", "NextTrack", "proxima"),
+    ("Faixa anterior", "PrevTrack", "anterior"),
+    ("Mudo", "Mute", "mudo"),
+    ("Aumentar o volume", "VolumeUp", "volume"),
+    ("Diminuir o volume", "VolumeDown", "volume"),
+    ("Copiar", "Ctrl+C", "copiar"),
+    ("Colar", "Ctrl+V", "colar"),
+    ("Desfazer", "Ctrl+Z", "desfazer"),
+]
+
+
+def nome_acao(acao):
+    """Nome curto que aparece no meio da roda."""
+    acao = str(acao).strip()
+    for nome, a, _ in ACOES_PRONTAS:
+        if a.lower() == acao.lower():
+            return nome
+    if not acao:
+        return "Vazio"
+    if acao.lower().startswith(("http://", "https://")):
+        return acao.split("//", 1)[1].split("/")[0].removeprefix("www.")
+    return Path(acao).stem or acao
+
+
+def setor(c, r1, r2, a1, a2):
+    """Pedaço de anel entre os ângulos a1 e a2 (graus de tela, sentido horário)."""
+    fora = QRectF(c.x() - r2, c.y() - r2, 2 * r2, 2 * r2)
+    dentro = QRectF(c.x() - r1, c.y() - r1, 2 * r1, 2 * r1)
+    s = QPainterPath()
+    s.arcMoveTo(fora, -a1)
+    s.arcTo(fora, -a1, -(a2 - a1))  # o Qt mede ângulo no sentido anti-horário
+    s.arcTo(dentro, -a2, a2 - a1)
+    s.closeSubpath()
+    return s
+
+
+def contorno_neon(p, caminho, cor):
+    """O neon puro do rastro: halo largo, halo médio, traço e núcleo branco somando luz."""
+    p.save()
+    p.fillPath(caminho, rgba(cor, 0.12))
+    p.setCompositionMode(QPainter.CompositionMode_Plus)
+    for w, a in ((16, 0.10), (9, 0.22), (3.6, 0.9)):
+        p.strokePath(caminho, QPen(rgba(cor, a), w, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+    p.strokePath(caminho, QPen(rgba(clarear(cor, 0.8), 0.95), 1.3))
+    p.restore()
+
+
+def secoes_radial(cfg):
+    n = cfg.get("radialSecoes", 6)
+    return n if n in (4, 5, 6) else 6
+
+
+def pintar_radial(p, cfg, cor_rastro, c, destaque=None):
+    """Desenha a roda com centro em c. destaque: índice da seção, "centro" ou None."""
+    R = float(cfg["radialTamanho"])
+    r = R * 0.38
+    n = secoes_radial(cfg)
+    passo = 360 / n
+    p.setRenderHint(QPainter.Antialiasing, True)
+    fundo = QColor(cfg["radialFundo"])
+    fundo.setAlphaF(max(0.2, min(1.0, cfg["radialOpacidade"] / 100)))
+    claro = fundo.lightness() > 140
+    tinta = QColor("#1b1f27") if claro else QColor("#e8ebf2")
+    disco = QPainterPath()
+    disco.addEllipse(c, R, R)
+    p.fillPath(disco, fundo)
+    p.setPen(QPen(rgba(tinta, 0.14), 1.2))
+    p.setBrush(Qt.NoBrush)
+    p.drawEllipse(c, R, R)
+    p.drawEllipse(c, r, r)
+    for i in range(n):
+        a = math.radians(-90 + (i + 0.5) * passo)
+        p.drawLine(QPointF(c.x() + math.cos(a) * r, c.y() + math.sin(a) * r),
+                   QPointF(c.x() + math.cos(a) * R, c.y() + math.sin(a) * R))
+    if isinstance(destaque, int):
+        contorno_neon(p, setor(c, r + 3, R - 3, -90 + (destaque - 0.5) * passo + 1.5,
+                               -90 + (destaque + 0.5) * passo - 1.5), cor_rastro)
+    elif destaque == "centro":
+        meio = QPainterPath()
+        meio.addEllipse(c, r - 3, r - 3)
+        contorno_neon(p, meio, cor_rastro)
+    f = QFont()
+    f.setFamilies(FONTE_ICONES)
+    itens = cfg["radialItens"]
+    for i in range(n):
+        item = itens[i]
+        a = math.radians(-90 + i * passo)
+        m = (r + R) / 2
+        tam = R * 0.2 * (1.18 if destaque == i else 1.0)
+        f.setPixelSize(max(1, round(tam)))
+        p.setFont(f)
+        p.setPen(cor_rastro if cfg["radialCorRastro"] else QColor(item.get("cor", "#ffffff")))
+        p.drawText(QRectF(c.x() + math.cos(a) * m - tam, c.y() + math.sin(a) * m - tam, 2 * tam, 2 * tam),
+                   Qt.AlignCenter, chr(ICONES.get(item.get("icone"), ICONES["estrela"])[1]))
+    # meio: engrenagem (abre os ajustes) e o nome do que está sob o cursor
+    tam = R * 0.13
+    f.setPixelSize(max(1, round(tam)))
+    p.setFont(f)
+    p.setPen(tinta)
+    p.drawText(QRectF(c.x() - tam, c.y() - tam * 1.7, 2 * tam, 2 * tam), Qt.AlignCenter,
+               chr(ICONES["engrenagem"][1]))
+    texto = nome_acao(itens[destaque].get("acao", "")) if isinstance(destaque, int) else "Ajustes"
+    g = QFont("Segoe UI")
+    g.setPixelSize(max(1, round(R * 0.085)))
+    p.setFont(g)
+    caixa = QRectF(c.x() - r * 0.85, c.y() + tam * 0.35, r * 1.7, R * 0.22)  # até duas linhas
+    p.drawText(caixa, Qt.AlignHCenter | Qt.AlignTop | Qt.TextWordWrap, texto)
+
+
+class MenuRadial(QWidget):
+    """A roda na tela. Não toma o foco: as teclas enviadas vão para o programa que estava em uso."""
+    MARGEM = 30  # espaço para o brilho neon por fora da roda
+
+    def __init__(self, cfg, rastro, abrir_ajustes):
+        super().__init__(None)
+        self.cfg, self.rastro, self.abrir_ajustes = cfg, rastro, abrir_ajustes
+        self.destaque = None
+        self.botoes = False   # botão do mouse apertado no tique anterior
+        self.setWindowFlags(Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool
+                            | Qt.WindowDoesNotAcceptFocus)
+        self.setAttribute(Qt.WA_TranslucentBackground, True)
+        self.setAttribute(Qt.WA_ShowWithoutActivating, True)
+        self.vigia = QTimer(self)
+        self.vigia.timeout.connect(self._vigiar)
+
+    def alternar(self):
+        if self.isVisible():
+            return self.fechar()
+        if not self.cfg["radialLigado"]:
+            return
+        lado = 2 * (int(self.cfg["radialTamanho"]) + self.MARGEM)
+        self.resize(lado, lado)
+        pos = QCursor.pos()
+        self.move(pos.x() - lado // 2, pos.y() - lado // 2)
+        self.destaque = "centro"
+        self.botoes = True  # o botão que já estava apertado não fecha a roda
+        self.show()
+        if sys.platform == "win32":
+            import ctypes
+            u = ctypes.windll.user32
+            get = getattr(u, "GetWindowLongPtrW", u.GetWindowLongW)
+            setw = getattr(u, "SetWindowLongPtrW", u.SetWindowLongW)
+            h = int(self.winId())
+            setw(h, -20, get(h, -20) | 0x08000000 | 0x80)  # WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW
+        self.vigia.start(30)
+
+    def fechar(self):
+        self.vigia.stop()
+        self.hide()
+
+    def _alvo(self, pt):
+        """Seção (índice), "centro" ou None para um ponto da janela."""
+        c = QPointF(self.width() / 2, self.height() / 2)
+        dx, dy = pt.x() - c.x(), pt.y() - c.y()
+        d, R = math.hypot(dx, dy), float(self.cfg["radialTamanho"])
+        if d <= R * 0.38:
+            return "centro"
+        if d > R:
+            return None
+        passo = 360 / secoes_radial(self.cfg)
+        return round((math.degrees(math.atan2(dy, dx)) + 90) / passo) % secoes_radial(self.cfg)
+
+    def _vigiar(self):
+        alvo = self._alvo(QPointF(self.mapFromGlobal(QCursor.pos())))
+        if alvo != self.destaque and alvo is not None:
+            self.destaque = alvo
+            self.update()
+        # sem foco, Esc e clique fora são lidos direto do teclado e do mouse
+        botoes = tecla_apertada(0x01) or tecla_apertada(0x02)
+        if tecla_apertada(0x1B) or (botoes and not self.botoes and alvo is None):
+            self.fechar()
+        self.botoes = botoes
+
+    def mousePressEvent(self, e):
+        alvo = self._alvo(e.position())
+        self.fechar()
+        if alvo == "centro":
+            self.abrir_ajustes()
+        elif isinstance(alvo, int):
+            acao = self.cfg["radialItens"][alvo].get("acao", "")
+            if acao:
+                QTimer.singleShot(60, lambda: executar_acao(acao))
+
+    def paintEvent(self, e):
+        p = QPainter(self)
+        pintar_radial(p, self.cfg, self.rastro.cor(), QPointF(self.width() / 2, self.height() / 2),
+                      self.destaque)
+        p.end()
+
+
+# --------------------------------------------------------------------------
 # atalhos globais (Windows)
 # --------------------------------------------------------------------------
 
@@ -1855,6 +2193,8 @@ ESCALAS = {
     "fps": (20, 60, 1, "{} /s", "Quadros por segundo"),
     "opacidade": (10, 100, 1, "{} %", "Opacidade"),
     "zzzTempo": (5, 600, 1, "{} s", "Dormir depois de"),
+    "radialTamanho": (90, 220, 1, "{} px", "Tamanho (raio)"),
+    "radialOpacidade": (20, 100, 1, "{} %", "Opacidade do fundo"),
 }
 
 TEMAS_APP = {"sistema": "Do Windows", "claro": "Claro", "escuro": "Escuro",
@@ -2029,6 +2369,9 @@ class Ajustes(QWidget):
                  self._aba_efeitos()),
                 ("\ue765", "Atalhos", "Atalhos e gestos",
                  "Teclas e desenhos com o mouse que comandam o CurComet.", self._aba_atalhos_gestos()),
+                ("\uf0e2", "Radial", "Menu radial",
+                 "Uma roda de atalhos que abre em volta do cursor com uma combinação de teclas.",
+                 self._aba_radial()),
                 ("\ue713", "Sistema", "Sistema", "Aparência, inicialização, atualizações e perfis.",
                  self._aba_sistema()))):
             self.paginas.addWidget(self._rolagem(self._pagina(titulo, sub, pagina)))
@@ -2036,6 +2379,7 @@ class Ajustes(QWidget):
             grupo.addButton(b, i)
             lista.addWidget(b)
         grupo.idClicked.connect(self.paginas.setCurrentIndex)
+        self.grupo_nav = grupo
         grupo.button(0).setChecked(True)
         lista.addStretch(1)
         sobre = self._item_nav("\ue946", "Sobre")
@@ -2132,7 +2476,7 @@ class Ajustes(QWidget):
         nota.setWordWrap(True)
         v.addWidget(nota)
         g = QGridLayout()
-        for r, (nome, rotulo) in enumerate(ACOES.items()):
+        for r, (nome, rotulo) in enumerate((n, t) for n, t in ACOES.items() if n != "radial"):
             g.addWidget(QLabel(rotulo), r, 0)
             b = BotaoAtalho(self.cfg["atalhos"].get(nome, ""),
                             lambda t, n=nome: self._set_atalho(n, t))
@@ -2235,6 +2579,154 @@ class Ajustes(QWidget):
         g.addWidget(caixa, 5, 0, 1, 2)
         g.setRowStretch(6, 1)
         return w
+
+    def _aba_radial(self):
+        w = QWidget()
+        v = QVBoxLayout(w)
+        m = self._grupo(v, "Menu")
+        self.controles["radialLigado"] = self._caixa(m, "radialLigado", "Menu radial ligado")
+        linha = QHBoxLayout()
+        linha.addWidget(QLabel("Atalho para abrir"))
+        linha.addWidget(BotaoAtalho(self.cfg["atalhos"].get("radial", ""),
+                                    lambda t: self._set_atalho("radial", t)), 1)
+        linha.addWidget(QLabel("Seções"))
+        c = QComboBox()
+        for n in (4, 5, 6):
+            c.addItem(str(n), n)
+        c.setCurrentIndex(max(0, c.findData(secoes_radial(self.cfg))))
+        c.currentIndexChanged.connect(lambda _: self._set("radialSecoes", c.currentData()))
+        self.controles["radialSecoes"] = c
+        linha.addWidget(c)
+        m.addLayout(linha)
+        m.addLayout(self._grade(["radialTamanho", "radialOpacidade"]))
+        linha = QHBoxLayout()
+        linha.addWidget(QLabel("Cor do fundo"))
+        self.botao_fundo_radial = QPushButton()
+        self.botao_fundo_radial.setFixedSize(30, 30)
+        self.botao_fundo_radial.clicked.connect(self._fundo_radial)
+        linha.addWidget(self.botao_fundo_radial)
+        linha.addStretch(1)
+        m.addLayout(linha)
+        self.controles["radialCorRastro"] = self._caixa(
+            m, "radialCorRastro", "Usar a cor do rastro em todos os ícones")
+        self.previa_radial = QLabel()
+        self.previa_radial.setAlignment(Qt.AlignCenter)
+        m.addWidget(self.previa_radial)
+        nota = QLabel("O centro da roda fica na ponta do cursor. Clique numa seção para "
+                      "executar; o meio abre esta página. Esc ou um clique fora fecha.")
+        nota.setWordWrap(True)
+        nota.setStyleSheet("color:#888")
+        m.addWidget(nota)
+
+        s = self._grupo(v, "Seções (a 1 fica no alto, as outras seguem no sentido do relógio)")
+        g = QGridLayout()
+        self.linhas_radial = []
+        for i in range(6):
+            item = self.cfg["radialItens"][i]
+            ic = QComboBox()
+            ic.setMaxVisibleItems(16)
+            for k, (nome, _) in ICONES.items():
+                ic.addItem(self._icone_lista(k), nome, k)
+            ic.setCurrentIndex(max(0, ic.findData(item["icone"])))
+            ic.currentIndexChanged.connect(lambda _, i=i, ic=ic: self._set_item(i, "icone", ic.currentData()))
+            cor = QPushButton()
+            cor.setFixedSize(26, 26)
+            cor.clicked.connect(lambda _=False, i=i: self._cor_item(i))
+            acao = QLineEdit(item["acao"])
+            acao.setPlaceholderText("Win+Shift+S, https://… ou programa")
+            acao.editingFinished.connect(lambda i=i, a=acao: self._set_item(i, "acao", a.text().strip()))
+            prontas = QToolButton()
+            prontas.setText("Prontas")
+            prontas.setPopupMode(QToolButton.InstantPopup)
+            menu = QMenu(prontas)
+            for nome, a, icone in ACOES_PRONTAS:
+                menu.addAction(nome, lambda i=i, a=a, icone=icone, ed=acao, ic=ic: (
+                    ed.setText(a), self._set_item(i, "acao", a),
+                    ic.setCurrentIndex(max(0, ic.findData(icone)))))
+            prontas.setMenu(menu)
+            prog = QToolButton()
+            prog.setText("…")
+            prog.setToolTip("Escolher um programa")
+            prog.clicked.connect(lambda _=False, i=i, ed=acao: self._programa_item(i, ed))
+            num = QLabel(str(i + 1))
+            widgets = (num, ic, cor, acao, prontas, prog)
+            for col, wd in enumerate(widgets):
+                g.addWidget(wd, i, col)
+            self.linhas_radial.append((widgets, cor))
+        g.setColumnStretch(3, 1)
+        s.addLayout(g)
+        nota = QLabel("Ação: teclas (Win+Shift+S, PrintScreen, PlayPause), um site (https://…) "
+                      "ou o caminho de um programa. Teclas vão para a janela que estava em uso.")
+        nota.setWordWrap(True)
+        nota.setStyleSheet("color:#888")
+        s.addWidget(nota)
+        v.addStretch(1)
+        self._atualizar_radial()
+        return w
+
+    def _icone_lista(self, chave):
+        """Ícone da lista em cinza médio, que aparece no tema claro e no escuro."""
+        pm = QPixmap(32, 32)
+        pm.fill(Qt.transparent)
+        p = QPainter(pm)
+        f = QFont()
+        f.setFamilies(FONTE_ICONES)
+        f.setPixelSize(24)
+        p.setFont(f)
+        p.setPen(QColor("#8a90a0"))
+        p.drawText(pm.rect(), Qt.AlignCenter, chr(ICONES[chave][1]))
+        p.end()
+        return QIcon(pm)
+
+    def _set_item(self, i, campo, valor):
+        self.cfg["radialItens"][i][campo] = valor
+        salvar(self.cfg)
+        self._atualizar_radial()
+
+    def _cor_item(self, i):
+        c = QColorDialog.getColor(QColor(self.cfg["radialItens"][i]["cor"]), self, "Cor do ícone")
+        if c.isValid():
+            self._set_item(i, "cor", c.name())
+
+    def _fundo_radial(self):
+        c = QColorDialog.getColor(QColor(self.cfg["radialFundo"]), self, "Cor do fundo da roda")
+        if c.isValid():
+            self._set("radialFundo", c.name())
+
+    def _programa_item(self, i, campo):
+        arq, _ = QFileDialog.getOpenFileName(self, "Escolher programa", "",
+                                             "Programas (*.exe *.lnk *.bat *.cmd);;Todos (*)")
+        if arq:
+            arq = str(Path(arq))  # barras do Windows
+            campo.setText(arq)
+            self._set_item(i, "acao", arq)
+
+    def _atualizar_radial(self):
+        if not hasattr(self, "previa_radial"):
+            return
+        n = secoes_radial(self.cfg)
+        for i, (widgets, cor) in enumerate(self.linhas_radial):
+            for wd in widgets:
+                wd.setVisible(i < n)
+            cor.setStyleSheet(f"background:{self.cfg['radialItens'][i]['cor']};"
+                              "border:2px solid #444;border-radius:13px;")
+            cor.setEnabled(not self.cfg["radialCorRastro"])
+        self.botao_fundo_radial.setStyleSheet(f"background:{self.cfg['radialFundo']};"
+                                              "border:2px solid #888;border-radius:15px;")
+        # prévia do tamanho real, reduzida, com a seção 1 destacada
+        R = int(self.cfg["radialTamanho"])
+        lado = 2 * (R + MenuRadial.MARGEM)
+        img = QImage(lado, lado, QImage.Format_ARGB32_Premultiplied)
+        img.fill(Qt.transparent)
+        p = QPainter(img)
+        pintar_radial(p, self.cfg, self.rastro.cor(), QPointF(lado / 2, lado / 2), 0)
+        p.end()
+        self.previa_radial.setPixmap(QPixmap.fromImage(img).scaled(
+            220, 220, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+
+    def ir_para(self, i):
+        self.grupo_nav.button(i).setChecked(True)
+        self.paginas.setCurrentIndex(i)
 
     def _aba_sistema(self):
         w = QWidget()
@@ -2405,6 +2897,8 @@ class Ajustes(QWidget):
             self._icones_cursor()
         if chave in ("cor", "corSistema", "paleta", "temaApp"):
             self.aplicar_tema()
+        if chave.startswith("radial") or chave in ("cor", "corSistema", "paleta"):
+            self._atualizar_radial()
         salvar(self.cfg)
         self.aplicar()
 
@@ -2558,11 +3052,14 @@ class Ajustes(QWidget):
         self.chave.blockSignals(True)
         self.chave.setChecked(self.cfg["ligado"])
         self.chave.blockSignals(False)
+        self._atualizar_radial()
 
     def _restaurar(self):
         guardados = self.cfg["perfis"]
         atalhos, gestos = dict(self.cfg["atalhos"]), dict(self.cfg["gestos"])
+        itens = self.cfg["radialItens"]  # seções do menu: o usuário escreveu, como os gestos
         self.cfg.update(json.loads(json.dumps(PADRAO)))
+        self.cfg["radialItens"] = itens
         self.cfg["perfis"] = guardados
         self.cfg["atalhos"] = atalhos
         self.cfg["gestos"] = gestos  # como os atalhos: o usuário escreveu, não é aparência
@@ -2584,7 +3081,8 @@ class Ajustes(QWidget):
         nome = nome.strip()
         self.cfg["perfis"][nome] = {k: self.cfg[k] for k in PADRAO
                                     if k not in ("perfis", "atalhos", "gestosLigados", "gestos",
-                                                 "temaApp", "procurarAtualizacao")}
+                                                 "temaApp", "procurarAtualizacao")
+                                    and not k.startswith("radial")}
         salvar(self.cfg)
         self.combo.clear()
         self.combo.addItems(self._nomes_perfis())
@@ -2669,7 +3167,9 @@ def main():
         janela.chave.setChecked(cfg["ligado"])
         a_lig.setChecked(cfg["ligado"])
 
-    atalhos = Atalhos({"ligar": alternar})
+    radial = MenuRadial(cfg, rastro, lambda: (janela.ir_para(3), janela.show(), janela.raise_(),
+                                              janela.activateWindow()))
+    atalhos = Atalhos({"ligar": alternar, "radial": radial.alternar})
     app.installNativeEventFilter(atalhos)
 
     janela = Ajustes(cfg, rastro, atalhos, aplicar)

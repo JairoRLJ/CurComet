@@ -50,7 +50,7 @@ NeonTrail nem dos cursores dele. Mantenha assim.
   mesmo número e envie a tag. O workflow compila e anexa `CurComet.exe` a um Release.
   Commit sem tag não gera `.exe`.
 - Releases publicados: `v1.0.0` (Cometa.exe, versão 1), `v2.0.0` (com o defeito da
-  pausa, ver abaixo), `v2.0.1` (com o defeito do WhatsApp), `v2.1.0`, `v2.1.1`, `v2.2.0` (gestos), `v2.3.0` (primeiro com `.exe` chamado `CurComet-<versão>-Windows.exe`), `v2.4.0` (2026-12-04), `v2.5.0` (atual, 2026-12-04), `v2.6.0` (pronta, ainda não publicada; inclui a correção 2.5.1 do WinGlass).
+  pausa, ver abaixo), `v2.0.1` (com o defeito do WhatsApp), `v2.1.0`, `v2.1.1`, `v2.2.0` (gestos), `v2.3.0` (primeiro com `.exe` chamado `CurComet-<versão>-Windows.exe`), `v2.4.0` (2026-12-04), `v2.5.0` (atual, 2026-12-04), `v2.7.0` (pronta, ainda não publicada; inclui a 2.6.0 e a correção 2.5.1 do WinGlass, que também não foram publicadas).
 - Não existe `gh` instalado nesta máquina; o estado dos builds se lê pela API pública
   (`api.github.com/repos/JairoRLJ/CurComet/actions/runs`).
 
@@ -340,7 +340,31 @@ perigo de travar o mouse da máquina se a função de retorno demorar.
 
 1. **Licenciamento.** Merchant of record + validação por servidor.
 
-### Versão 2.6.0 (código pronto, não publicada) — pedido de 2026-12-06
+### Versão 2.7.0 (código pronto, não publicada) — pedido de 2026-12-06
+
+- Cliques `curtir` (joinha desenhado à mão em `joinha()`, não é o ícone do YouTube) e
+  `coracoes` (`_coracoes()`, `coracao()`), que sobem balançando com atraso entre eles.
+- Menu radial: `MenuRadial` (janela no topo, sem foco: `WS_EX_NOACTIVATE`, para as teclas
+  enviadas irem ao programa em uso). Esc e clique fora são lidos por `GetAsyncKeyState` num
+  timer de 30 ms, porque a janela não recebe teclado. `pintar_radial()` desenha a roda e
+  a prévia. `contorno_neon()` faz as quatro camadas do neon. Os ícones são glifos da fonte
+  Segoe Fluent Icons/MDL2 (`ICONES`, ~90, conferidos numa imagem). `ACOES_PRONTAS`
+  traz as ações prontas.
+- Atalho `atalhos["radial"]` (Ctrl+Shift+R) aparece só na página Radial. Chaves
+  `radial*` ficam fora dos perfis; "Restaurar padrão" mantém `radialItens`.
+- Teclas novas em `TECLAS`: PrintScreen, PlayPause, NextTrack, PrevTrack, Mute, VolumeUp,
+  VolumeDown.
+- Testado (`teste_270.py`, 19 casos): leitura de configuração antiga e inválida, ângulo →
+  seção para 4/5/6, clique executa a ação certa, meio abre os ajustes, atalho fecha,
+  desligado não abre. Imagens da roda e da página conferidas.
+- **Não testado:** abrir pelo atalho real, as teclas chegando de verdade ao programa em
+  uso (o envio de teclas em geral nunca foi testado), `calc`/`ms-settings:` por
+  `os.startfile`, e a roda perto da borda da tela, que fica cortada.
+- `teste_pausa.py` falhou em 2026-12-06 também na versão anterior: o Windows não deixa
+  a janela de teste tomar o foco enquanto o Jairo usa outro programa. É ambiente, não
+  código; ontem passou.
+
+### Versão 2.6.0 (não publicada, vai junto na 2.7.0) — pedido de 2026-12-06
 
 - Janela de ajustes no visual do painel do WinGlass (o Jairo mandou capturas): `QFrame#nav`
   com `QToolButton`s (ícones da fonte Segoe Fluent Icons/MDL2, desenhados em
