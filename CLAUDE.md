@@ -50,7 +50,7 @@ NeonTrail nem dos cursores dele. Mantenha assim.
   mesmo número e envie a tag. O workflow compila e anexa `CurComet.exe` a um Release.
   Commit sem tag não gera `.exe`.
 - Releases publicados: `v1.0.0` (Cometa.exe, versão 1), `v2.0.0` (com o defeito da
-  pausa, ver abaixo), `v2.0.1` (com o defeito do WhatsApp), `v2.1.0`, `v2.1.1`, `v2.2.0` (gestos), `v2.3.0` (primeiro com `.exe` chamado `CurComet-<versão>-Windows.exe`), `v2.4.0` (2026-12-04), `v2.5.0` (atual, 2026-12-04), `v2.7.0` (pronta, ainda não publicada; inclui a 2.6.0 e a correção 2.5.1 do WinGlass, que também não foram publicadas).
+  pausa, ver abaixo), `v2.0.1` (com o defeito do WhatsApp), `v2.1.0`, `v2.1.1`, `v2.2.0` (gestos), `v2.3.0` (primeiro com `.exe` chamado `CurComet-<versão>-Windows.exe`), `v2.4.0` (2026-12-04), `v2.5.0` (2026-12-04), `v2.7.0` (atual, 2026-12-06; inclui a 2.6.0 e a correção 2.5.1 do WinGlass, que não tiveram release próprio).
 - Não existe `gh` instalado nesta máquina; o estado dos builds se lê pela API pública
   (`api.github.com/repos/JairoRLJ/CurComet/actions/runs`).
 
@@ -340,7 +340,7 @@ perigo de travar o mouse da máquina se a função de retorno demorar.
 
 1. **Licenciamento.** Merchant of record + validação por servidor.
 
-### Versão 2.7.0 (código pronto, não publicada) — pedido de 2026-12-06
+### Versão 2.7.0 (publicada em 2026-12-06) — pedido de 2026-12-06
 
 - Cliques `curtir` (joinha desenhado à mão em `joinha()`, não é o ícone do YouTube) e
   `coracoes` (`_coracoes()`, `coracao()`), que sobem balançando com atraso entre eles.
