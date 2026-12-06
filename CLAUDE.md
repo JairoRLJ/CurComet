@@ -50,7 +50,7 @@ NeonTrail nem dos cursores dele. Mantenha assim.
   mesmo número e envie a tag. O workflow compila e anexa `CurComet.exe` a um Release.
   Commit sem tag não gera `.exe`.
 - Releases publicados: `v1.0.0` (Cometa.exe, versão 1), `v2.0.0` (com o defeito da
-  pausa, ver abaixo), `v2.0.1` (com o defeito do WhatsApp), `v2.1.0`, `v2.1.1`, `v2.2.0` (gestos), `v2.3.0` (primeiro com `.exe` chamado `CurComet-<versão>-Windows.exe`), `v2.4.0` (2026-12-04), `v2.5.0` (atual, 2026-12-04).
+  pausa, ver abaixo), `v2.0.1` (com o defeito do WhatsApp), `v2.1.0`, `v2.1.1`, `v2.2.0` (gestos), `v2.3.0` (primeiro com `.exe` chamado `CurComet-<versão>-Windows.exe`), `v2.4.0` (2026-12-04), `v2.5.0` (atual, 2026-12-04), `v2.6.0` (pronta, ainda não publicada; inclui a correção 2.5.1 do WinGlass).
 - Não existe `gh` instalado nesta máquina; o estado dos builds se lê pela API pública
   (`api.github.com/repos/JairoRLJ/CurComet/actions/runs`).
 
@@ -339,6 +339,20 @@ dia o polling do clique não bastar, a alternativa é o gancho `WH_MOUSE_LL`, co
 perigo de travar o mouse da máquina se a função de retorno demorar.
 
 1. **Licenciamento.** Merchant of record + validação por servidor.
+
+### Versão 2.6.0 (código pronto, não publicada) — pedido de 2026-12-06
+
+- Janela de ajustes no visual do painel do WinGlass (o Jairo mandou capturas): `QFrame#nav`
+  com `QToolButton`s (ícones da fonte Segoe Fluent Icons/MDL2, desenhados em
+  `aplicar_tema` na cor do texto) + `QStackedWidget` de páginas (`_pagina`: título de
+  32 px e subtítulo). `QTabWidget` saiu.
+- Vidro: a folha de estilo deixa os widgets transparentes; `Ajustes.paintEvent` pinta o
+  fundo e 4 manchas radiais nas cores do rastro (+ laranja). Cartões (`QGroupBox`) e
+  coluna em rgba. Não há desfoque de verdade (acrylic/mica do Windows): os temas
+  "translúcidos" continuam com `setWindowOpacity(0.9)`. Tema "Do Windows" fica nativo.
+- Duas notas da página Atalhos estavam sem quebra de linha (já era assim); corrigido.
+- Testado: capturas dos 6 temas e das 4 páginas, janela Sobre, e os testes antigos.
+  Não conferido: a lista aberta de um combo e o seletor de cor em cada tema.
 
 ### Versão 2.5.0 (publicada em 2026-12-04) — pedido de 2026-12-04
 

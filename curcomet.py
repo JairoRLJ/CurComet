@@ -18,16 +18,18 @@ from PySide6.QtCore import (QAbstractNativeEventFilter, QObject, QPoint, QPointF
                             QRectF, QSize, Qt, QTimer, Signal)
 from PySide6.QtGui import (QAction, QColor, QCursor, QFont, QGuiApplication, QIcon, QImage,
                            QKeySequence, QLinearGradient, QPainter, QPainterPath,
-                           QPainterPathStroker, QPen, QPixmap, QPolygonF, QTransform)
+                           QPainterPathStroker, QPen, QPixmap, QPolygonF, QRadialGradient,
+                           QTransform)
 from PySide6.QtWidgets import (QApplication, QCheckBox, QColorDialog, QComboBox,
                                QDialog, QFrame, QGridLayout, QGroupBox, QHBoxLayout,
                                QInputDialog, QScrollArea,
                                QLabel, QLineEdit, QMenu, QMessageBox, QPushButton, QSlider,
-                               QSystemTrayIcon, QTabWidget, QTextBrowser,
+                               QSystemTrayIcon, QStackedWidget, QTextBrowser,
+                               QButtonGroup, QToolButton,
                                QVBoxLayout, QWidget)
 
 APP = "CurComet"
-VERSAO = "2.5.1"
+VERSAO = "2.6.0"
 REPO = "JairoRLJ/CurComet"
 CONFIG = Path.home() / ".curcomet.json"
 
@@ -1867,24 +1869,39 @@ def estilo_app(nome, a="#b4ff39", b="#3ad6ff"):
     claro = nome in ("claro", "vidro-claro")
     fundo, texto, campo, borda = (("#f4f5f8", "#1b1f27", "#ffffff", "#c9ced8") if claro
                                   else ("#16181f", "#e8ebf2", "#232733", "#3a4050"))
+    # vidro: cartões e coluna lateral meio transparentes sobre as manchas de cor do fundo
+    cartao, linha, leve, forte, sutil = (
+        ("rgba(255,255,255,0.62)", "rgba(0,0,0,0.08)", "rgba(0,0,0,0.05)",
+         "rgba(255,255,255,0.85)", "#5b6170") if claro else
+        ("rgba(255,255,255,0.055)", "rgba(255,255,255,0.10)", "rgba(255,255,255,0.06)",
+         "rgba(255,255,255,0.13)", "#a4abba"))
+    degrade = f"qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 {a},stop:1 {b})"
     if nome == "colorido":
-        botao = (f"background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 {a},stop:1 {b});"
-                 "color:#101218;font-weight:600;border:none;")
+        botao = f"background:{degrade};color:#101218;font-weight:600;border:none;"
+        marcado = f"background:{degrade};color:#101218;"
     else:
         botao = f"background:{campo};color:{texto};border:1px solid {borda};"
+        marcado = f"background:{forte};color:{texto};border:1px solid {linha};"
     return f"""
-QWidget {{ background:{fundo}; color:{texto}; }}
-QGroupBox {{ border:1px solid {borda}; border-radius:8px; margin-top:14px; padding-top:6px;
-            font-weight:600; }}
-QGroupBox::title {{ subcontrol-origin:margin; left:10px; padding:0 4px; }}
-QTabWidget::pane {{ border:1px solid {borda}; border-radius:6px; }}
-QTabBar::tab {{ background:{campo}; padding:6px 12px; border:1px solid {borda};
-               border-bottom:none; border-top-left-radius:6px; border-top-right-radius:6px; }}
-QTabBar::tab:selected {{ background:{fundo}; }}
-QPushButton {{ {botao} border-radius:6px; padding:5px 10px; }}
-QLineEdit, QComboBox {{ background:{campo}; border:1px solid {borda}; border-radius:5px;
-                       padding:3px 6px; }}
+QWidget {{ background:transparent; color:{texto}; }}
+QDialog, QMenu, QToolTip, QComboBox QFrame {{ background:{fundo}; }}
+QGroupBox {{ background:{cartao}; border:1px solid {linha}; border-radius:14px;
+            margin-top:24px; padding:14px 12px 10px 12px; font-weight:600; }}
+QGroupBox::title {{ subcontrol-origin:margin; left:6px; padding:0 4px; color:{sutil}; }}
+QFrame#nav {{ background:{cartao}; border:1px solid {linha}; border-radius:24px; }}
+QToolButton#item {{ border:1px solid transparent; border-radius:16px; padding:6px 2px;
+                   color:{sutil}; }}
+QToolButton#item:hover {{ background:{leve}; }}
+QToolButton#item:checked {{ {marcado} }}
+QLabel#subtitulo {{ color:{sutil}; }}
+QPushButton {{ {botao} border-radius:10px; padding:6px 14px; }}
+QLineEdit, QComboBox {{ background:{campo}; border:1px solid {borda}; border-radius:8px;
+                       padding:4px 8px; }}
 QComboBox QAbstractItemView {{ background:{campo}; color:{texto}; }}
+QScrollBar:vertical {{ width:8px; background:transparent; margin:2px; }}
+QScrollBar::handle:vertical {{ background:{forte}; border-radius:3px; min-height:30px; }}
+QScrollBar::add-line, QScrollBar::sub-line, QScrollBar::add-page, QScrollBar::sub-page
+    {{ background:none; height:0; }}
 """
 
 
@@ -1982,7 +1999,7 @@ class Ajustes(QWidget):
         super().__init__()
         self.cfg, self.rastro, self.atalhos, self.aplicar = cfg, rastro, atalhos, aplicar
         self.setWindowTitle(APP)
-        self.setMinimumWidth(420)
+        self.setMinimumWidth(560)
         self.setMinimumHeight(560)
         self.rotulos = {}
         self.controles = {}
@@ -1992,23 +2009,51 @@ class Ajustes(QWidget):
         self.atualizador.baixou.connect(self._baixou)
         self.manual = False
 
-        v = QVBoxLayout(self)
-        abas = QTabWidget()
-        abas.addTab(self._rolagem(self._aba_rastro()), "Rastro")
-        abas.addTab(self._rolagem(self._aba_efeitos()), "Efeitos")
-        abas.addTab(self._rolagem(self._aba_atalhos_gestos()), "Atalhos e gestos")
-        abas.addTab(self._rolagem(self._aba_sistema()), "Sistema")
-        v.addWidget(abas)
-
-        rodape = QHBoxLayout()
-        sobre = QPushButton("Sobre")
+        # coluna de botões à esquerda e uma página por vez, como o painel do WinGlass
+        raiz = QHBoxLayout(self)
+        raiz.setContentsMargins(12, 12, 12, 12)
+        raiz.setSpacing(14)
+        nav = QFrame()
+        nav.setObjectName("nav")
+        nav.setFixedWidth(92)
+        lista = QVBoxLayout(nav)
+        lista.setContentsMargins(7, 8, 7, 8)
+        lista.setSpacing(6)
+        self.paginas = QStackedWidget()
+        self.itens_nav = []
+        grupo = QButtonGroup(self)
+        for i, (glifo, rotulo, titulo, sub, pagina) in enumerate((
+                ("\ue771", "Rastro", "Rastro", "Cor, traço e movimento do rastro que segue o cursor.",
+                 self._aba_rastro()),
+                ("\ue945", "Efeitos", "Efeitos", "Rastros temáticos, efeito do clique e estilos de cursor.",
+                 self._aba_efeitos()),
+                ("\ue765", "Atalhos", "Atalhos e gestos",
+                 "Teclas e desenhos com o mouse que comandam o CurComet.", self._aba_atalhos_gestos()),
+                ("\ue713", "Sistema", "Sistema", "Aparência, inicialização, atualizações e perfis.",
+                 self._aba_sistema()))):
+            self.paginas.addWidget(self._rolagem(self._pagina(titulo, sub, pagina)))
+            b = self._item_nav(glifo, rotulo)
+            grupo.addButton(b, i)
+            lista.addWidget(b)
+        grupo.idClicked.connect(self.paginas.setCurrentIndex)
+        grupo.button(0).setChecked(True)
+        lista.addStretch(1)
+        sobre = self._item_nav("\ue946", "Sobre")
+        sobre.setCheckable(False)
         sobre.clicked.connect(lambda: Sobre(self).exec())
-        rodape.addWidget(sobre)
+        lista.addWidget(sobre)
+        raiz.addWidget(nav)
+
+        direita = QVBoxLayout()
+        direita.addWidget(self.paginas, 1)
+        rodape = QHBoxLayout()
         rodape.addStretch(1)
         reset = QPushButton("Restaurar padrão")
         reset.clicked.connect(self._restaurar)
         rodape.addWidget(reset)
-        v.addLayout(rodape)
+        direita.addLayout(rodape)
+        raiz.addLayout(direita, 1)
+        self.resize(660, 760)
 
     # -- abas -------------------------------------------------------------
 
@@ -2082,8 +2127,10 @@ class Ajustes(QWidget):
     def _aba_atalhos(self):
         w = QWidget()
         v = QVBoxLayout(w)
-        v.addWidget(QLabel("Funcionam com qualquer janela em foco. Clique e aperte a "
-                           "combinação; Esc cancela, Backspace apaga."))
+        nota = QLabel("Funcionam com qualquer janela em foco. Clique e aperte a "
+                           "combinação; Esc cancela, Backspace apaga.")
+        nota.setWordWrap(True)
+        v.addWidget(nota)
         g = QGridLayout()
         for r, (nome, rotulo) in enumerate(ACOES.items()):
             g.addWidget(QLabel(rotulo), r, 0)
@@ -2105,8 +2152,10 @@ class Ajustes(QWidget):
         v = QVBoxLayout(w)
         self.controles["gestosLigados"] = self._caixa(
             v, "gestosLigados", "Gestos com Ctrl ligados")
-        v.addWidget(QLabel("Segure o Ctrl, desenhe com o mouse e solte o Ctrl. O círculo "
-                           "precisa de uma volta inteira (até uma volta e meia)."))
+        nota = QLabel("Segure o Ctrl, desenhe com o mouse e solte o Ctrl. O círculo "
+                           "precisa de uma volta inteira (até uma volta e meia).")
+        nota.setWordWrap(True)
+        v.addWidget(nota)
         g = QGridLayout()
         for r, (nome, rotulo) in enumerate(GESTOS.items()):
             g.addWidget(QLabel(rotulo), r, 0)
@@ -2243,6 +2292,55 @@ class Ajustes(QWidget):
 
     # -- peças ------------------------------------------------------------
 
+    def _item_nav(self, glifo, rotulo):
+        b = QToolButton()
+        b.setObjectName("item")
+        b.setText(rotulo)
+        b.setProperty("glifo", glifo)
+        b.setCheckable(True)
+        b.setAutoRaise(True)
+        b.setToolButtonStyle(Qt.ToolButtonTextUnderIcon)
+        b.setIconSize(QSize(24, 24))
+        b.setFixedSize(76, 66)
+        self.itens_nav.append(b)
+        return b
+
+    def _pagina(self, titulo, sub, conteudo):
+        w = QWidget()
+        v = QVBoxLayout(w)
+        v.setContentsMargins(14, 4, 14, 8)
+        t = QLabel(titulo)
+        f = t.font()
+        f.setPixelSize(32)
+        f.setWeight(QFont.DemiBold)
+        t.setFont(f)
+        s = QLabel(sub)
+        s.setObjectName("subtitulo")
+        s.setWordWrap(True)
+        v.addWidget(t)
+        v.addWidget(s)
+        v.addWidget(conteudo, 1)
+        return w
+
+    def paintEvent(self, e):
+        """Fundo com manchas de luz nas cores do rastro, no lugar do vidro do WinGlass."""
+        nome = self.cfg.get("temaApp", "sistema")
+        if nome not in TEMAS_APP or nome == "sistema":
+            return super().paintEvent(e)
+        claro = nome in ("claro", "vidro-claro")
+        p = QPainter(self)
+        p.fillRect(self.rect(), QColor("#f4f5f8" if claro else "#16181f"))
+        cs = self.rastro.cores()
+        w, h = self.width(), self.height()
+        for (fx, fy, fr), cor in zip(((0.18, 0.12, 0.6), (0.62, 0.42, 0.5), (1.0, 0.1, 0.45),
+                                      (0.35, 1.0, 0.55)),
+                                     (cs[0], cs[-1], QColor("#ff9f1a"), cs[len(cs) // 2])):
+            g = QRadialGradient(QPointF(fx * w, fy * h), fr * max(w, h))
+            g.setColorAt(0, rgba(cor, 0.2 if claro else 0.24))
+            g.setColorAt(1, rgba(cor, 0))
+            p.fillRect(self.rect(), g)
+        p.end()
+
     def _grupo(self, v, titulo):
         g = QGroupBox(titulo)
         v.addWidget(g)
@@ -2318,6 +2416,22 @@ class Ajustes(QWidget):
                               else "Fusion")
         self.setStyleSheet(estilo_app(nome, a.name(), b.name()))
         self.setWindowOpacity(0.9 if nome.startswith("vidro") else 1.0)
+        # ícones da coluna lateral desenhados com a fonte de ícones do Windows, na cor do texto
+        cor = (QColor("#1b1f27") if nome in ("claro", "vidro-claro") else QColor("#e8ebf2")
+               if nome in TEMAS_APP and nome != "sistema" else self.palette().windowText().color())
+        f = QFont()
+        f.setFamilies(["Segoe Fluent Icons", "Segoe MDL2 Assets"])
+        f.setPixelSize(36)
+        for b in self.itens_nav:
+            pm = QPixmap(48, 48)
+            pm.fill(Qt.transparent)
+            p = QPainter(pm)
+            p.setFont(f)
+            p.setPen(cor)
+            p.drawText(pm.rect(), Qt.AlignCenter, b.property("glifo"))
+            p.end()
+            b.setIcon(QIcon(pm))
+        self.update()
 
     def _degrade_proprio(self):
         a = QColorDialog.getColor(QColor(self.cfg["degradeProprio"][0]), self,

@@ -24,6 +24,14 @@ pythonw curcomet.py
 
 `pythonw` em vez de `python` evita a janela preta de console atrás do programa.
 
+## O que mudou na versão 2.6
+
+- **Janela de ajustes nova:** botões na coluna da esquerda (Rastro, Efeitos, Atalhos,
+  Sistema, Sobre), título grande em cada página, cartões translúcidos e fundo com
+  manchas de luz nas cores do rastro. Os seis temas do aplicativo continuam.
+- **Convive com o WinGlass:** o CurComet não é mais tomado por um app em tela cheia, então
+  os widgets da barra de tarefas do WinGlass não somem.
+
 ## O que mudou na versão 2.5
 
 - **Cada estilo de cursor virou um conjunto completo:** seta, texto (I), mira, seta para
