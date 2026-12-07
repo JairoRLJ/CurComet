@@ -24,6 +24,12 @@ pythonw curcomet.py
 
 `pythonw` em vez de `python` evita a janela preta de console atrás do programa.
 
+## O que mudou na versão 2.7.1
+
+- **Esconder o rastro de prints e gravações** (Sistema, desligado por padrão): rastro,
+  cliques e menu radial continuam na tela, mas não saem no ShareX, na Ferramenta de
+  Captura, no OBS nem em reuniões. Precisa do Windows 10 2004 ou mais novo.
+
 ## O que mudou na versão 2.7
 
 - **Menu radial:** Ctrl+Shift+R abre uma roda de atalhos com o centro na ponta do cursor.

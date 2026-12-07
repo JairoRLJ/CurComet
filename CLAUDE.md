@@ -50,7 +50,7 @@ NeonTrail nem dos cursores dele. Mantenha assim.
   mesmo número e envie a tag. O workflow compila e anexa `CurComet.exe` a um Release.
   Commit sem tag não gera `.exe`.
 - Releases publicados: `v1.0.0` (Cometa.exe, versão 1), `v2.0.0` (com o defeito da
-  pausa, ver abaixo), `v2.0.1` (com o defeito do WhatsApp), `v2.1.0`, `v2.1.1`, `v2.2.0` (gestos), `v2.3.0` (primeiro com `.exe` chamado `CurComet-<versão>-Windows.exe`), `v2.4.0` (2026-12-04), `v2.5.0` (2026-12-04), `v2.7.0` (atual, 2026-12-06; inclui a 2.6.0 e a correção 2.5.1 do WinGlass, que não tiveram release próprio).
+  pausa, ver abaixo), `v2.0.1` (com o defeito do WhatsApp), `v2.1.0`, `v2.1.1`, `v2.2.0` (gestos), `v2.3.0` (primeiro com `.exe` chamado `CurComet-<versão>-Windows.exe`), `v2.4.0` (2026-12-04), `v2.5.0` (2026-12-04), `v2.7.0` (atual, 2026-12-06; inclui a 2.6.0 e a correção 2.5.1 do WinGlass, que não tiveram release próprio), `v2.7.1` (pronta, ainda não publicada).
 - Não existe `gh` instalado nesta máquina; o estado dos builds se lê pela API pública
   (`api.github.com/repos/JairoRLJ/CurComet/actions/runs`).
 
@@ -339,6 +339,21 @@ dia o polling do clique não bastar, a alternativa é o gancho `WH_MOUSE_LL`, co
 perigo de travar o mouse da máquina se a função de retorno demorar.
 
 1. **Licenciamento.** Merchant of record + validação por servidor.
+
+### Versão 2.7.1 (código pronto, não publicada) — ShareX, 2026-12-06
+
+- Verificado com o ShareX 22.5.0 do Jairo: os atalhos não coincidem (o ShareX usa
+  PrintScreen com Ctrl e Shift). Na captura de região, o ShareX ignora janelas com
+  `WS_EX_TOOLWINDOW` + `WS_EX_NOACTIVATE` (lido no código da tag v22.5.0,
+  `WindowsRectangleList.cs`), e a camada do CurComet tem as duas marcações.
+- Mas o rastro saía nas capturas: na captura GDI com CAPTUREBLT, que o ShareX usa por
+  padrão, a janela em camadas aparece. Nova opção `ocultarCaptura` (padrão desligada,
+  escolha do Jairo, fora dos perfis): `ocultar_de_capturas()` chama
+  `SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)` no rastro (em `aplicar`) e na roda
+  (em `alternar`).
+- Testado (`teste_captura.py`): com a opção desligada o rastro aparece na captura;
+  ligada, some; a roda também fica fora; desligando, volta. Só com captura GDI. **Não
+  testado:** gravação do ShareX, OBS e Teams.
 
 ### Versão 2.7.0 (publicada em 2026-12-06) — pedido de 2026-12-06
 

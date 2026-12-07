@@ -29,7 +29,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QColorDialog, QComboBox,
                                QVBoxLayout, QWidget)
 
 APP = "CurComet"
-VERSAO = "2.7.0"
+VERSAO = "2.7.1"
 REPO = "JairoRLJ/CurComet"
 CONFIG = Path.home() / ".curcomet.json"
 
@@ -90,6 +90,7 @@ PADRAO = {
     "zzzTempo": 30,         # s parado até o cursor "dormir"
     "temaApp": "sistema",   # aparência da janela de ajustes (TEMAS_APP)
     "procurarAtualizacao": True,
+    "ocultarCaptura": False,  # tira rastro, cliques e roda de prints e gravações de tela
     "radialLigado": True,   # menu radial: roda de atalhos aberta pelo atalho "radial"
     "radialSecoes": 6,      # 4, 5 ou 6
     "radialTamanho": 140,   # raio em px
@@ -175,6 +176,16 @@ def cor_do_sistema():
         return QColor((v >> 0) & 0xFF, (v >> 8) & 0xFF, (v >> 16) & 0xFF).name()
     except Exception:
         return None
+
+
+def ocultar_de_capturas(janela, ocultar):
+    """Com True, a janela some de prints e gravações (ShareX, OBS, reuniões), mas não da tela."""
+    if sys.platform != "win32":
+        return False
+    import ctypes
+    # 0x11 = WDA_EXCLUDEFROMCAPTURE (Windows 10 2004+); em Windows mais antigo a chamada falha
+    return bool(ctypes.windll.user32.SetWindowDisplayAffinity(int(janela.winId()),
+                                                               0x11 if ocultar else 0))
 
 
 def tela_cheia_ativa():
@@ -1682,6 +1693,7 @@ class MenuRadial(QWidget):
             setw = getattr(u, "SetWindowLongPtrW", u.SetWindowLongW)
             h = int(self.winId())
             setw(h, -20, get(h, -20) | 0x08000000 | 0x80)  # WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW
+        ocultar_de_capturas(self, self.cfg["ocultarCaptura"])
         self.vigia.start(30)
 
     def fechar(self):
@@ -2745,9 +2757,12 @@ class Ajustes(QWidget):
             s, "iniciarComWindows", "Iniciar junto com o Windows")
         self.controles["pausarTelaCheia"] = self._caixa(
             s, "pausarTelaCheia", "Pausar em jogos e apresentações em tela cheia")
+        self.controles["ocultarCaptura"] = self._caixa(
+            s, "ocultarCaptura", "Esconder o rastro de prints e gravações de tela")
         s.addLayout(self._grade(["fps"]))
         nota = QLabel("Menos quadros por segundo gasta menos processador, "
-                      "em troca de um rastro menos fluido.")
+                      "em troca de um rastro menos fluido. Esconder de prints vale para "
+                      "ShareX, Ferramenta de Captura, OBS e reuniões; na tela ele continua.")
         nota.setWordWrap(True)
         s.addWidget(nota)
 
@@ -3081,7 +3096,7 @@ class Ajustes(QWidget):
         nome = nome.strip()
         self.cfg["perfis"][nome] = {k: self.cfg[k] for k in PADRAO
                                     if k not in ("perfis", "atalhos", "gestosLigados", "gestos",
-                                                 "temaApp", "procurarAtualizacao")
+                                                 "temaApp", "procurarAtualizacao", "ocultarCaptura")
                                     and not k.startswith("radial")}
         salvar(self.cfg)
         self.combo.clear()
@@ -3153,6 +3168,7 @@ def main():
         while len(rastro.pontos) > max(2, int(cfg["comprimento"])):
             rastro.pontos.popleft()
         rastro.timer.setInterval(rastro._intervalo())
+        ocultar_de_capturas(rastro, cfg["ocultarCaptura"])
         # só regrava o cursor quando estilo ou cor mudam, não a cada movimento de controle
         desejado = (cfg["cursor"], rastro.cor().name())
         if desejado != cursor_atual[0]:
