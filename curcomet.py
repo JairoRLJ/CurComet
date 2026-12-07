@@ -30,7 +30,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QColorDialog, QComboBox,
                                QVBoxLayout, QWidget)
 
 APP = "CurComet"
-VERSAO = "2.8.0"
+VERSAO = "2.8.1"
 REPO = "JairoRLJ/CurComet"
 CONFIG = Path.home() / ".curcomet.json"
 
@@ -2926,8 +2926,12 @@ if %n% lss 30 goto tenta
 start "" "{exe}"
 del "%~f0"
 """, encoding="utf-8")
+    # sem isto o .exe novo herda as variáveis do --onefile atual e procura o python312.dll
+    # na pasta _MEI dele, que some quando este fecha ("Failed to load Python DLL")
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("_PYI", "_MEIPASS"))}
+    env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
     subprocess.Popen(["cmd", "/c", str(bat)], creationflags=0x08000000,  # CREATE_NO_WINDOW
-                     close_fds=True, cwd=os.path.dirname(exe))
+                     close_fds=True, cwd=os.path.dirname(exe), env=env)
     QApplication.instance().quit()
 
 

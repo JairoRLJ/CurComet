@@ -340,6 +340,19 @@ perigo de travar o mouse da máquina se a função de retorno demorar.
 
 1. **Licenciamento.** Merchant of record + validação por servidor.
 
+### Versão 2.8.1 — erro ao reabrir depois de atualizar (2026-12-07)
+
+- Jairo atualizou pelo app e viu "Failed to load Python DLL ...\_MEIxxxx\python312.dll".
+  Causa: o `.bat` de `trocar_e_reiniciar` herdava as variáveis `_PYI*` do `--onefile` em
+  execução; o `.exe` novo se achava filho dele e procurava a pasta `_MEI` que sumiu ao
+  fechar. Correção: `env` sem `_PYI*`/`_MEIPASS*` e com
+  `PYINSTALLER_RESET_ENVIRONMENT=1`.
+- Testado com `.exe` `--onefile` de verdade (PyInstaller 6.22.3 no venv; o workflow usa
+  6.11.1): sem a correção a segunda abertura falha; com ela, a função real
+  `trocar_e_reiniciar` troca o arquivo, a versão antiga fecha e a nova abre.
+- A troca é feita pelo `.exe` **antigo**: quem atualiza a partir da 2.8.0 ou anterior
+  ainda vê o erro uma vez. O arquivo já foi trocado; é só abrir de novo.
+
 ### Versão 2.8.0 — pedido de 2026-12-06
 
 - **Snippets:** `Snippets` instala um `WH_KEYBOARD_LL` numa thread própria (laço

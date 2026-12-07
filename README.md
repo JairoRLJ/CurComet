@@ -24,6 +24,12 @@ pythonw curcomet.py
 
 `pythonw` em vez de `python` evita a janela preta de console atrás do programa.
 
+## O que mudou na versão 2.8.1
+
+- **Atualização pelo app:** depois de trocar o `.exe`, o CurComet reabria com o erro
+  "Failed to load Python DLL". A troca em si dava certo: bastava abrir o programa de novo.
+  A correção vale para as próximas atualizações, feitas a partir da 2.8.1.
+
 ## O que mudou na versão 2.8
 
 - **Snippets (página nova):** digite um gatilho, como `;email`, e ele vira o texto
