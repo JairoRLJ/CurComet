@@ -50,7 +50,7 @@ NeonTrail nem dos cursores dele. Mantenha assim.
   mesmo número e envie a tag. O workflow compila e anexa `CurComet.exe` a um Release.
   Commit sem tag não gera `.exe`.
 - Releases publicados: `v1.0.0` (Cometa.exe, versão 1), `v2.0.0` (com o defeito da
-  pausa, ver abaixo), `v2.0.1` (com o defeito do WhatsApp), `v2.1.0`, `v2.1.1`, `v2.2.0` (gestos), `v2.3.0` (primeiro com `.exe` chamado `CurComet-<versão>-Windows.exe`), `v2.4.0` (2026-12-04), `v2.5.0` (2026-12-04), `v2.7.0` (atual, 2026-12-06; inclui a 2.6.0 e a correção 2.5.1 do WinGlass, que não tiveram release próprio), `v2.7.1` (pronta, ainda não publicada).
+  pausa, ver abaixo), `v2.0.1` (com o defeito do WhatsApp), `v2.1.0`, `v2.1.1`, `v2.2.0` (gestos), `v2.3.0` (primeiro com `.exe` chamado `CurComet-<versão>-Windows.exe`), `v2.4.0` (2026-12-04), `v2.5.0` (2026-12-04), `v2.7.0` (atual, 2026-12-06; inclui a 2.6.0 e a correção 2.5.1 do WinGlass, que não tiveram release próprio), `v2.8.0` (publicada em 2026-12-06; inclui a 2.7.1).
 - Não existe `gh` instalado nesta máquina; o estado dos builds se lê pela API pública
   (`api.github.com/repos/JairoRLJ/CurComet/actions/runs`).
 
@@ -340,7 +340,44 @@ perigo de travar o mouse da máquina se a função de retorno demorar.
 
 1. **Licenciamento.** Merchant of record + validação por servidor.
 
-### Versão 2.7.1 (código pronto, não publicada) — ShareX, 2026-12-06
+### Versão 2.8.0 — pedido de 2026-12-06
+
+- **Snippets:** `Snippets` instala um `WH_KEYBOARD_LL` numa thread própria (laço
+  `GetMessageW`) **só** com `snippetsLigados` e algum gatilho. O gancho só anota: ignora
+  teclas injetadas (`LLKHF_INJECTED`), traduz com `ToUnicodeEx` flag 4 (não estraga o
+  acento morto), zera com Ctrl ou Alt sozinhos (AltGr = os dois, conta como texto) e ao
+  trocar de janela, e engole o delimitador. A troca é feita na thread do Qt pelo sinal
+  `achou`: `digitar()` manda backspaces e o texto por `SendInput` com
+  `KEYEVENTF_UNICODE`. `expandir_variaveis()` usa `QDateTime.toString` e `QTimeZone`.
+  `MenuSnippets` é o menu com busca (atalho `snippets`, Ctrl+Shift+Space; `partir_atalho`
+  agora entende Space). Snippets ficam fora dos perfis e passam pelo "Restaurar padrão".
+- Atalhos registrados com `MOD_NOREPEAT` (0x4000): segurar a combinação não repete.
+- **Radial:** `radialModo` (auto/pressionar/segurar). `_vigiar` lê a tecla do atalho
+  (`gatilho`); no automático, soltar depois de 0,35 s executa. `radialPosicao`.
+  `radialMouse` (x1/x2/duplo), lido por polling a 30 ms em `_olhar_mouse`, sem gancho de
+  mouse. No duplo clique direito, um Esc enviado depois de soltar fecha o menu de
+  contexto do programa. É ideia **não testada** com programas reais: se não houver menu,
+  o Esc vai para o programa. A roda é empurrada para dentro da tela perto da borda.
+  Página: `_opcao()` (título + descrição + controle), `_combo()`, grade de ícones
+  (`_grade_icones`, `QWidgetAction`), `_redefinir_radial`. Perfis por roda e toque com
+  quatro dedos ficaram de fora: o toque com quatro dedos é do Mac; no Windows, o gesto do
+  touchpad pode mandar o atalho (nota na página).
+- Curtir refeito (contorno → enche, mola, `_curtir()` com confete). Temas `espiral`,
+  `aura`, `runas` (`RUNAS`, desenhos inventados) e cliques `esfera`, `aura`, `runas`.
+- `estilo_app` ganhou `QCheckBox::indicator`: sem ele, caixa desmarcada sumia nos temas.
+- **Testado** (`teste_280.py`, 44 casos): variáveis com fuso e formato, configuração
+  antiga, motor de snippets com teclas simuladas (gatilho, imediato, caixa, backspace,
+  troca de janela, Ctrl, AltGr), gancho real liga e desliga, segurar/auto/pressionar,
+  centro da tela, borda, botão lateral, duplo clique rápido e lento, página, editor,
+  menu. `digitar()` de verdade num campo do próprio app: certo em 2 de 3 execuções; na
+  outra sumiram caracteres. Acho que foi o Jairo usando o PC ao mesmo tempo, mas não
+  provei. Testes antigos passam (270, 250, cursores, 230, gestos, captura).
+- **Não testado:** expandir digitando de verdade em outro programa (o gancho real
+  ignora teclas injetadas, então não dá para simular), o menu de snippets tomando o
+  foco por atalho, os botões laterais e o duplo clique com mouse real. Gancho de teclado
+  pode chamar a atenção de antivírus.
+
+### Versão 2.7.1 (vai junto na 2.8.0) — ShareX, 2026-12-06
 
 - Verificado com o ShareX 22.5.0 do Jairo: os atalhos não coincidem (o ShareX usa
   PrintScreen com Ctrl e Shift). Na captura de região, o ShareX ignora janelas com

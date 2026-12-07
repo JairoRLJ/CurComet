@@ -14,22 +14,23 @@ import time
 from collections import deque
 from pathlib import Path
 
-from PySide6.QtCore import (QAbstractNativeEventFilter, QObject, QPoint, QPointF, QRect,
-                            QRectF, QSize, Qt, QTimer, Signal)
-from PySide6.QtGui import (QAction, QColor, QCursor, QFont, QGuiApplication, QIcon, QImage,
+from PySide6.QtCore import (QAbstractNativeEventFilter, QDateTime, QEvent, QObject, QPoint,
+                            QPointF, QRect, QRectF, QSize, Qt, QTimer, QTimeZone, Signal)
+from PySide6.QtGui import (QAction, QBrush, QColor, QCursor, QFont, QGuiApplication, QIcon, QImage,
                            QKeySequence, QLinearGradient, QPainter, QPainterPath,
                            QPainterPathStroker, QPen, QPixmap, QPolygonF, QRadialGradient,
                            QTransform)
 from PySide6.QtWidgets import (QApplication, QCheckBox, QColorDialog, QComboBox,
                                QDialog, QFrame, QGridLayout, QGroupBox, QHBoxLayout,
-                               QInputDialog, QScrollArea,
+                               QInputDialog, QScrollArea, QListWidget, QListWidgetItem,
+                               QPlainTextEdit,
                                QLabel, QLineEdit, QMenu, QMessageBox, QPushButton, QSlider,
                                QSystemTrayIcon, QStackedWidget, QTextBrowser,
-                               QButtonGroup, QFileDialog, QToolButton,
+                               QButtonGroup, QFileDialog, QToolButton, QWidgetAction,
                                QVBoxLayout, QWidget)
 
 APP = "CurComet"
-VERSAO = "2.7.1"
+VERSAO = "2.8.0"
 REPO = "JairoRLJ/CurComet"
 CONFIG = Path.home() / ".curcomet.json"
 
@@ -76,7 +77,7 @@ PADRAO = {
     "fps": 60,
     "ligado": True,
     "iniciarComWindows": False,
-    "atalhos": {"ligar": "Ctrl+Alt+C", "radial": "Ctrl+Shift+R"},
+    "atalhos": {"ligar": "Ctrl+Alt+C", "radial": "Ctrl+Shift+R", "snippets": "Ctrl+Shift+Space"},
     "perfis": {},
     "gestosLigados": True,  # desenhar com o Ctrl apertado dispara uma ação
     "gestos": {"horario": "F5", "antihorario": "Alt+Left", "z": "Ctrl+Z"},
@@ -97,6 +98,9 @@ PADRAO = {
     "radialFundo": "#16181f",
     "radialOpacidade": 88,  # % do fundo da roda
     "radialCorRastro": False,  # todos os ícones na cor do rastro
+    "radialModo": "auto",   # auto (apertar deixa aberta, segurar executa ao soltar), pressionar, segurar
+    "radialPosicao": "ponteiro",  # ponteiro ou centro (da tela onde está o cursor)
+    "radialMouse": "nenhum",  # nenhum, x1, x2 (botões laterais) ou duplo (dois cliques no direito)
     "radialItens": [
         {"icone": "camera", "cor": "#3ad6ff", "acao": "Win+Shift+S"},
         {"icone": "pasta", "cor": "#ffc83a", "acao": "Win+E"},
@@ -105,9 +109,19 @@ PADRAO = {
         {"icone": "calculadora", "cor": "#b45cff", "acao": "calc"},
         {"icone": "cadeado", "cor": "#ff4f6d", "acao": "Win+L"},
     ],
+    "snippetsLigados": True,  # expande o gatilho digitado (;email) no texto do snippet
+    "snippetsSom": False,     # bipe ao expandir
+    "snippetsMenu": True,     # o atalho "snippets" abre um menu com busca
+    "snippets": [
+        {"nome": "Data de hoje", "gatilho": ";hoje", "imediato": False, "ignorarCaixa": True,
+         "pasta": "", "menu": True, "texto": "{{date:dd/MM/yyyy}}"},
+    ],
 }
+CAMPOS_SNIPPET = {"nome": "", "gatilho": "", "imediato": False, "ignorarCaixa": True,
+                  "pasta": "", "menu": True, "texto": ""}
 
-ACOES = {"ligar": "Ligar/desligar o rastro", "radial": "Abrir o menu radial"}
+ACOES = {"ligar": "Ligar/desligar o rastro", "radial": "Abrir o menu radial",
+         "snippets": "Abrir o menu de snippets"}
 
 PERFIS_FIXOS = {
     "Trabalho": {"largura": 3, "comprimento": 10, "brilho": 5, "halo": 40, "ponta": 5,
@@ -140,6 +154,10 @@ def carregar():
                 for i, item in enumerate(v[:6]):
                     if isinstance(item, dict):
                         s[k][i].update({c: str(item[c]) for c in ("icone", "cor", "acao") if c in item})
+        elif k == "snippets":
+            if isinstance(v, list):  # só os campos conhecidos, com o tipo do padrão
+                s[k] = [{c: type(p)(item.get(c, p)) for c, p in CAMPOS_SNIPPET.items()}
+                        for item in v if isinstance(item, dict)]
         elif k == "radialFundo" and not QColor.isValidColorName(str(v)):
             continue
         elif k in s:
@@ -344,7 +362,28 @@ TEMAS = {
     "folhas": {"nome": "Folhas", "traco": False, "taxa": 18, "vida": (1.3, 2.4), "vel": (8, 40),
                "g": 55, "r": (6, 10), "aditivo": False, "forma": "folha", "viesY": -26,
                "arraste": 0.96, "tremor": 24},
+    # inspirados em animes e em fantasia medieval; desenhos e nomes próprios
+    "espiral": {"nome": "Vento espiral", "traco": True, "taxa": 9, "vida": (0.35, 0.7),
+                "vel": (0, 0), "g": 0, "r": (2, 3.4), "aditivo": True, "forma": "espiral",
+                "fixa": (120, 205, 255)},
+    "aura": {"nome": "Aura dourada", "traco": False, "taxa": 3, "vida": (0.25, 0.55),
+             "vel": (4, 22), "g": -420, "r": (5, 10), "aditivo": True, "chama": True,
+             "fixa": (255, 196, 40), "viesY": -90, "arraste": 0.92, "tremor": 18},
+    "runas": {"nome": "Runas élficas", "traco": False, "taxa": 22, "vida": (0.9, 1.6),
+              "vel": (4, 16), "g": -18, "r": (5, 8), "aditivo": True, "forma": "runa",
+              "fixa": (255, 170, 60), "viesY": -10, "arraste": 0.97},
 }
+# runas inventadas (não são de nenhum alfabeto real): traços numa célula de -1 a 1
+RUNAS = [
+    [(0, -1, 0, 1), (0, -0.4, 0.6, -1), (0, 0.1, 0.6, -0.5)],
+    [(-0.4, -1, -0.4, 1), (-0.4, -1, 0.5, -0.2), (0.5, -0.2, -0.4, 0.3)],
+    [(0, -1, 0, 1), (-0.6, -0.3, 0.6, 0.3), (-0.6, 0.3, 0.6, -0.3)],
+    [(-0.5, 1, 0, -1), (0, -1, 0.5, 1), (-0.25, 0.1, 0.25, 0.1)],
+    [(0, -1, 0, 1), (0, -0.2, -0.6, -0.8), (0, 0.4, 0.6, -0.2)],
+    [(-0.5, -1, -0.5, 1), (0.5, -1, 0.5, 1), (-0.5, -0.5, 0.5, 0.5)],
+    [(0, -1, 0.6, 0), (0.6, 0, 0, 1), (0, 1, -0.6, 0), (-0.6, 0, 0, -1)],
+    [(0, -1, 0, 1), (0, -1, 0.6, -0.6), (0, 0.2, -0.6, 0.7)],
+]
 FOLHAS = ["#7cb342", "#c0ca33", "#f9a825", "#ef6c00", "#d84315"]
 
 # rampa de brasa: branco-amarelo ao nascer, vermelho escuro ao morrer
@@ -403,8 +442,20 @@ class Particula:
         self.ang = random.uniform(0, math.tau)     # penas e folhas giram enquanto caem
         self.vang = random.uniform(-2.0, 2.0)
         self.tom = random.choice(FOLHAS)
+        self.runa = random.choice(RUNAS)
+        self.cx, self.cy, self.raio = x, y, random.uniform(2, 6)
+        if t.get("forma") == "espiral":
+            self.vang = random.choice((-1, 1)) * random.uniform(8, 12)
 
     def passo(self, dt):
+        if self.t.get("forma") == "espiral":
+            # gira em volta do ponto onde nasceu, abrindo o raio
+            self.ang += self.vang * dt
+            self.raio += 34 * dt
+            self.x = self.cx + math.cos(self.ang) * self.raio
+            self.y = self.cy + math.sin(self.ang) * self.raio
+            self.vida -= dt
+            return self.vida > 0
         ar = self.t.get("arraste", 0.98)
         if self.t.get("tremor"):
             self.vx += (random.random() - 0.5) * self.t["tremor"] * dt * 60
@@ -440,6 +491,16 @@ class Particula:
             p.setPen(rgba(base, alfa))
             p.drawText(QRect(-40, -40, 80, 80), Qt.AlignCenter, self.nota)
             p.restore()
+        elif t.get("forma") == "espiral":
+            # cometa curto ao longo da própria órbita
+            pts = [QPointF(self.cx + math.cos(self.ang - s * self.vang * 0.012) * self.raio,
+                           self.cy + math.sin(self.ang - s * self.vang * 0.012) * self.raio)
+                   for s in range(6)]
+            for cor, a, w in ((base, alfa * 0.45, self.r * 2.2), ((235, 248, 255), alfa, self.r * 0.8)):
+                p.setPen(QPen(rgba(cor, a), w, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+                p.drawPolyline(QPolygonF(pts))
+        elif t.get("forma") == "runa":
+            pintar_runa(p, self.x, self.y, self.r, self.runa, base, min(1.0, k * 1.6))
         elif t.get("forma"):
             r = self.r
             p.save()
@@ -462,8 +523,9 @@ class Particula:
             p.restore()
         elif t.get("chama"):
             chama(p, self.x, self.y, self.r * (0.45 + 0.55 * k), rgba(base, alfa * 0.9))
+            miolo = (255, 250, 215) if t.get("fixa") else fogo_cor(min(1, k + 0.3))
             chama(p, self.x, self.y - self.r * 0.25, self.r * (0.25 + 0.3 * k),
-                  rgba(fogo_cor(min(1, k + 0.3)), alfa * 0.8))
+                  rgba(miolo, alfa * 0.8))
         else:
             r = self.r * (1 + (1 - k) * 1.8) if t.get("cresce") else self.r * (0.35 + 0.65 * k)
             bolinha(p, self.x, self.y, r, rgba(base, alfa))
@@ -561,9 +623,16 @@ EFEITOS = {
     "basquete": {"nome": "Bola de basquete na parede", "dur": 0.8, "aditivo": False,
                  "criar": lambda: []},
     "cogumelo": {"nome": "Cogumelo pulando", "dur": 1.3, "aditivo": False, "criar": lambda: []},
-    "curtir": {"nome": "Curtir (joinha)", "dur": 0.9, "aditivo": False, "criar": lambda: []},
+    "curtir": {"nome": "Curtir (gostei)", "dur": 1.0, "aditivo": False,
+               "criar": lambda: _curtir()},
     "coracoes": {"nome": "Corações de live", "dur": 2.0, "aditivo": False, "arraste": 1.0,
                  "criar": lambda: _coracoes()},
+    "esfera": {"nome": "Esfera espiral", "dur": 0.9, "aditivo": True, "criar": lambda: _espiral()},
+    "aura": {"nome": "Explosão de aura", "dur": 0.9, "aditivo": True, "arraste": 0.93,
+             "criar": lambda: _aura()},
+    "runas": {"nome": "Círculo de runas", "dur": 1.4, "aditivo": True,
+              "criar": lambda: [{"x": 0.0, "y": 0.0, "vx": 0, "vy": 0, "g": 0,
+                                 "runa": random.choice(RUNAS)} for _ in range(8)]},
 }
 
 CORES_CORACAO = ["#ff3b5c", "#ff6fa1", "#ff9f1a", "#b45cff", "#3ab8ff", "#ffd23a"]
@@ -597,6 +666,46 @@ def joinha(R):
     dedo.addRoundedRect(QRectF(-0.24 * R, -1.0 * R, 0.46 * R, 1.05 * R), 0.22 * R, 0.22 * R)
     c = c.united(QTransform().translate(-0.1 * R, 0).rotate(14).map(dedo))
     return c.simplified()
+
+
+def pintar_runa(p, x, y, r, runa, cor, opac, giro=0.0):
+    """Runa inventada brilhando: halo largo + traço claro."""
+    p.save()
+    p.translate(x, y)
+    p.rotate(giro)
+    for c, a, w in ((cor, 0.35 * opac, r * 0.55), ((255, 240, 200), opac, r * 0.2)):
+        p.setPen(QPen(rgba(c, a), max(0.6, w), Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+        for x1, y1, x2, y2 in runa:
+            p.drawLine(QPointF(x1 * r, y1 * r), QPointF(x2 * r, y2 * r))
+    p.restore()
+
+
+# confete do curtir: cores vivas, como no botão de gostei das redes de vídeo
+CORES_CURTIR = ["#3ea6ff", "#ff4e45", "#ffd60a", "#2bd67b", "#b36bff", "#ff7ac6"]
+
+
+def _curtir():
+    """Estouro em volta do joinha: pontos, tracinhos e papeizinhos, cada um numa direção."""
+    parts = []
+    for i in range(18):
+        a = i / 18 * math.tau + random.uniform(-0.15, 0.15)
+        parts.append({"x": 0.0, "y": 0.0, "vx": 0, "vy": 0, "g": 0, "a": a,
+                      "dist": 34 + random.random() * 26, "r": 1.6 + random.random() * 1.8,
+                      "tipo": i % 3, "cor": random.choice(CORES_CURTIR),
+                      "rot": random.uniform(0, 360)})
+    return parts
+
+
+def _espiral():
+    """Rajadas de vento girando em volta da esfera."""
+    return [{"x": 0.0, "y": 0.0, "vx": 0, "vy": 0, "g": 0, "a": i / 7 * math.tau,
+             "r": 16 + random.random() * 14, "larg": 0.8 + random.random() * 1.2}
+            for i in range(7)]
+
+
+def _aura():
+    """Fagulhas douradas subindo."""
+    return jorro(26, 40, 160, -260, 1.0, 2.4, -60)
 
 
 def bola_futebol(p, R):
@@ -787,26 +896,97 @@ class Explosao:
             (bola_futebol if tipo == "futebol" else bola_basquete)(p, R)
             p.restore()
         elif tipo == "curtir":
-            # o joinha cresce passando do tamanho, inclina e volta; um estouro de traços em volta
+            # como o "gostei": joinha vazado que se enche, sobe inclinado com mola e volta,
+            # enquanto um anel de confete colorido estoura em volta
             u = self.t / self.d["dur"]
-            s = (u / 0.18 * 1.25 if u < 0.18 else 1.25 - (u - 0.18) / 0.14 * 0.25 if u < 0.32
-                 else 1.0)
-            giro = -22 * math.sin(min(1.0, u / 0.32) * math.pi)
+            cy = y - 34
+            if u < 0.1:
+                s, giro, sobe = 1 - 0.15 * u / 0.1, 0.0, 0.0           # afunda ao apertar
+            else:
+                v = (u - 0.1) / 0.9
+                mola = math.exp(-6 * v) * math.cos(v * 14)
+                s, giro, sobe = 1 + 0.3 * mola, -24 * mola, 8 * mola
+            cheio = min(1.0, max(0.0, (u - 0.08) / 0.1))
             p.save()
-            p.translate(x, y - 26 - 10 * max(0.0, u - 0.6))
-            p.setOpacity(p.opacity() * min(1.0, (1 - u) / 0.3))
+            p.translate(x, cy - sobe)
+            p.setOpacity(p.opacity() * min(1.0, (1 - u) / 0.25))
             p.rotate(giro)
             p.scale(s, s)
-            p.fillPath(joinha(19), base)
+            mao = joinha(24)
+            p.fillPath(mao, rgba((255, 255, 255), cheio))
+            p.setPen(QPen(rgba((240, 240, 240), 1 - cheio * 0.6), 2.4, Qt.SolidLine, Qt.RoundCap,
+                          Qt.RoundJoin))
+            p.setBrush(Qt.NoBrush)
+            p.drawPath(mao)
             p.restore()
-            if 0.12 < u < 0.55:
-                f = (u - 0.12) / 0.43
-                for i in range(8):
-                    a = i / 8 * math.tau - math.pi / 2
-                    r1, r2 = 26 + 24 * f, 32 + 34 * f
-                    traco(p, x + math.cos(a) * r1, y - 26 + math.sin(a) * r1,
-                          x + math.cos(a) * r2, y - 26 + math.sin(a) * r2,
-                          2.4 * (1 - f) + 0.5, rgba(base, 1 - f))
+            if 0.1 < u < 0.75:
+                f = (u - 0.1) / 0.65
+                sai = 1 - (1 - f) ** 3
+                p.setPen(Qt.NoPen)
+                for q in self.part:
+                    d = 20 + q["dist"] * sai
+                    qx, qy = x + math.cos(q["a"]) * d, cy + math.sin(q["a"]) * d
+                    cor = rgba(QColor(q["cor"]), 1 - f ** 2)
+                    if q["tipo"] == 0:
+                        bolinha(p, qx, qy, q["r"] * (1 - 0.5 * f), cor)
+                    elif q["tipo"] == 1:
+                        ex, ey = math.cos(q["a"]) * 6 * (1 - f), math.sin(q["a"]) * 6 * (1 - f)
+                        traco(p, qx - ex, qy - ey, qx, qy, 2.0, cor)
+                    else:
+                        p.save()
+                        p.translate(qx, qy)
+                        p.rotate(q["rot"] + 400 * f)
+                        p.fillRect(QRectF(-q["r"], -q["r"] * 0.6, q["r"] * 2, q["r"] * 1.2), cor)
+                        p.restore()
+        elif tipo == "esfera":
+            # esfera de vento: cresce, gira rápido, some num clarão
+            u = self.t / self.d["dur"]
+            R = 20 * min(1.0, u / 0.15) * (1 if u < 0.8 else 1 + (u - 0.8) * 3)
+            fk = 1.0 if u < 0.8 else 1 - (u - 0.8) / 0.2
+            g = QRadialGradient(QPointF(x, y), R * 1.8)
+            g.setColorAt(0, rgba((255, 255, 255), fk))
+            g.setColorAt(0.35, rgba((140, 210, 255), 0.85 * fk))
+            g.setColorAt(1, rgba((40, 110, 255), 0))
+            bolinha(p, x, y, R * 1.8, QBrush(g))
+            p.setBrush(Qt.NoBrush)
+            for q in self.part:
+                a0 = q["a"] + self.t * 22
+                rr = q["r"] * min(1.0, u / 0.15)
+                p.setPen(QPen(rgba((210, 240, 255), 0.8 * fk), q["larg"], Qt.SolidLine, Qt.RoundCap))
+                p.drawArc(QRectF(x - rr, y - rr * 0.55, rr * 2, rr * 1.1),
+                          int(-math.degrees(a0) * 16), 110 * 16)
+        elif tipo == "aura":
+            u = self.t / self.d["dur"]
+            ouro, claro = (255, 196, 40), (255, 246, 200)
+            raio = 8 + 80 * (1 - (1 - min(1.0, u / 0.5)) ** 2)
+            p.setBrush(Qt.NoBrush)
+            for cor, a, w in ((ouro, k * 0.6, 9 * k), (claro, k, 2.5 * k)):
+                p.setPen(QPen(rgba(cor, a), max(1, w)))
+                p.drawEllipse(QPointF(x, y), raio, raio * 0.45)
+            for i in range(10):
+                a = self.ang0 + i / 10 * math.tau
+                base_x = x + math.cos(a) * 14
+                alto = (30 + 25 * math.sin(i * 1.7)) * min(1.0, u / 0.2)
+                traco(p, base_x, y, base_x, y - alto, 5 * k, rgba(ouro, k * 0.45))
+                traco(p, base_x, y, base_x, y - alto * 0.8, 1.6 * k, rgba(claro, k * 0.9))
+            for q in self.part:
+                bolinha(p, x + q["x"], y + q["y"], q["r"] * (0.4 + 0.6 * k), rgba(claro, k * 0.9))
+        elif tipo == "runas":
+            # as runas acendem uma a uma num anel que gira; no fim o anel se abre e apaga
+            u = self.t / self.d["dur"]
+            fim = max(0.0, (u - 0.7) / 0.3)
+            R = 34 + 20 * fim
+            ouro = (255, 170, 60)
+            p.setBrush(Qt.NoBrush)
+            for cor, a, w in ((ouro, 0.35 * (1 - fim), 5), ((255, 236, 190), 0.9 * (1 - fim), 1.2)):
+                p.setPen(QPen(rgba(cor, a * min(1.0, u / 0.15)), w))
+                p.drawEllipse(QPointF(x, y), R - 10, R - 10)
+                p.drawEllipse(QPointF(x, y), R + 10, R + 10)
+            for i, q in enumerate(self.part):
+                acende = min(1.0, max(0.0, (u - i * 0.05) / 0.1))
+                a = self.ang0 + i / 8 * math.tau + u * 1.2
+                pintar_runa(p, x + math.cos(a) * R, y + math.sin(a) * R, 6, q["runa"], ouro,
+                            acende * (1 - fim), math.degrees(a) + 90)
         elif tipo == "coracoes":
             p.setPen(Qt.NoPen)
             for q in self.part:
@@ -1673,16 +1853,38 @@ class MenuRadial(QWidget):
         self.setAttribute(Qt.WA_ShowWithoutActivating, True)
         self.vigia = QTimer(self)
         self.vigia.timeout.connect(self._vigiar)
+        self.gatilho = None     # tecla ou botão que abriu a roda, para o modo segurar
+        self.aberta_em = 0.0
+        self.mouse_antes = False
+        self.direito_em, self.direito_pos = 0.0, None
+        # botões do mouse são lidos por polling, como o clique do rastro: sem gancho de mouse
+        self.olho = QTimer(self)
+        self.olho.timeout.connect(self._olhar_mouse)
+        self.olho.start(30)
 
-    def alternar(self):
+    def alternar(self, gatilho=None):
         if self.isVisible():
             return self.fechar()
         if not self.cfg["radialLigado"]:
             return
-        lado = 2 * (int(self.cfg["radialTamanho"]) + self.MARGEM)
+        if gatilho is None:
+            gatilho = partir_atalho(self.cfg["atalhos"].get("radial", ""))[1] or None
+        self.abrir(gatilho=gatilho)
+
+    def abrir(self, gatilho=None, pos=None):
+        R = int(self.cfg["radialTamanho"])
+        lado = 2 * (R + self.MARGEM)
         self.resize(lado, lado)
-        pos = QCursor.pos()
-        self.move(pos.x() - lado // 2, pos.y() - lado // 2)
+        pos = pos or QCursor.pos()
+        tela = QGuiApplication.screenAt(pos) or QGuiApplication.primaryScreen()
+        g = tela.geometry()
+        if self.cfg["radialPosicao"] == "centro":
+            pos = g.center()
+        # perto da borda a roda entra na tela em vez de ficar cortada
+        x = min(max(pos.x(), g.left() + R + 4), g.right() - R - 4)
+        y = min(max(pos.y(), g.top() + R + 4), g.bottom() - R - 4)
+        self.move(x - lado // 2, y - lado // 2)
+        self.gatilho, self.aberta_em = gatilho, time.monotonic()
         self.destaque = "centro"
         self.botoes = True  # o botão que já estava apertado não fecha a roda
         self.show()
@@ -1717,11 +1919,52 @@ class MenuRadial(QWidget):
         if alvo != self.destaque and alvo is not None:
             self.destaque = alvo
             self.update()
+        modo = self.cfg["radialModo"]
+        if self.gatilho and not tecla_apertada(self.gatilho):
+            # soltou o que abriu a roda: segurar executa; no automático, só se segurou um pouco
+            segurou = time.monotonic() - self.aberta_em > 0.35
+            self.gatilho = None
+            if modo == "segurar" or (modo == "auto" and segurou):
+                self.fechar()
+                if isinstance(alvo, int):
+                    self._executar(alvo)
+                return
         # sem foco, Esc e clique fora são lidos direto do teclado e do mouse
         botoes = tecla_apertada(0x01) or tecla_apertada(0x02)
         if tecla_apertada(0x1B) or (botoes and not self.botoes and alvo is None):
             self.fechar()
         self.botoes = botoes
+
+    def _executar(self, i):
+        acao = self.cfg["radialItens"][i].get("acao", "")
+        if acao:
+            QTimer.singleShot(60, lambda: executar_acao(acao))
+
+    def _olhar_mouse(self):
+        modo = self.cfg["radialMouse"]
+        vk = {"x1": 0x05, "x2": 0x06, "duplo": 0x02}.get(modo)
+        if not vk or not self.cfg["radialLigado"]:
+            return
+        apertado = tecla_apertada(vk)
+        borda, self.mouse_antes = apertado and not self.mouse_antes, apertado
+        if not borda or self.isVisible():
+            return
+        if modo != "duplo":
+            return self.alternar(vk)
+        agora, pos = time.monotonic(), QCursor.pos()
+        if (self.direito_pos is not None and agora - self.direito_em < 0.4
+                and (pos - self.direito_pos).manhattanLength() < 12):
+            self.direito_pos = None
+            self._depois_do_duplo()
+        else:
+            self.direito_em, self.direito_pos = agora, pos
+
+    def _depois_do_duplo(self):
+        # o segundo clique abre o menu de contexto do programa ao soltar; um Esc o fecha
+        if tecla_apertada(0x02):
+            return QTimer.singleShot(20, self._depois_do_duplo)
+        QTimer.singleShot(90, lambda: (executar_acao("Esc"),
+                                       QTimer.singleShot(60, lambda: self.abrir())))
 
     def mousePressEvent(self, e):
         alvo = self._alvo(e.position())
@@ -1729,15 +1972,304 @@ class MenuRadial(QWidget):
         if alvo == "centro":
             self.abrir_ajustes()
         elif isinstance(alvo, int):
-            acao = self.cfg["radialItens"][alvo].get("acao", "")
-            if acao:
-                QTimer.singleShot(60, lambda: executar_acao(acao))
+            self._executar(alvo)
 
     def paintEvent(self, e):
         p = QPainter(self)
         pintar_radial(p, self.cfg, self.rastro.cor(), QPointF(self.width() / 2, self.height() / 2),
                       self.destaque)
         p.end()
+
+
+# --------------------------------------------------------------------------
+# snippets: um gatilho digitado (;email) vira o texto guardado
+# --------------------------------------------------------------------------
+
+VARIAVEL = re.compile(r"\{\{(date|time|datetime|clipboard)(?:-tz\(([^)]+)\))?(?::([^}]*))?\}\}")
+FORMATO_VARIAVEL = {"date": "dd/MM/yyyy", "time": "HH:mm", "datetime": "dd/MM/yyyy HH:mm"}
+
+
+def expandir_variaveis(texto, agora=None):
+    """{{date}}, {{time}}, {{datetime}} e {{clipboard}}; formato do Qt depois de ':' e fuso em
+    -tz(America/New_York). Fuso desconhecido fica o do Windows."""
+    def troca(m):
+        nome, fuso, fmt = m.groups()
+        if nome == "clipboard":
+            return QGuiApplication.clipboard().text()
+        dt = agora or QDateTime.currentDateTime()
+        if fuso:
+            z = QTimeZone(fuso.strip().encode())
+            if z.isValid():
+                dt = dt.toTimeZone(z)
+        return dt.toString(fmt or FORMATO_VARIAVEL[nome])
+    return VARIAVEL.sub(troca, texto)
+
+
+def digitar(texto, apagar=0, tecla_final=0):
+    """Apaga n caracteres, digita o texto (Unicode, não depende do layout) e uma tecla no fim."""
+    if sys.platform != "win32":
+        return
+    import ctypes
+    from ctypes import wintypes as wt
+
+    class Teclado(ctypes.Structure):
+        _fields_ = [("wVk", wt.WORD), ("wScan", wt.WORD), ("dwFlags", wt.DWORD),
+                    ("time", wt.DWORD), ("dwExtraInfo", ctypes.c_size_t)]
+
+    class Mouse(ctypes.Structure):  # só para a união ter o tamanho certo
+        _fields_ = [("dx", wt.LONG), ("dy", wt.LONG), ("mouseData", wt.DWORD),
+                    ("dwFlags", wt.DWORD), ("time", wt.DWORD), ("dwExtraInfo", ctypes.c_size_t)]
+
+    class Uniao(ctypes.Union):
+        _fields_ = [("ki", Teclado), ("mi", Mouse)]
+
+    class Entrada(ctypes.Structure):
+        _fields_ = [("type", wt.DWORD), ("u", Uniao)]
+
+    lista = []
+
+    def tecla(vk=0, scan=0, flags=0):
+        for solta in (0, 0x0002):  # KEYEVENTF_KEYUP
+            e = Entrada(type=1)
+            e.u.ki = Teclado(vk, scan, flags | solta, 0, 0)
+            lista.append(e)
+
+    for _ in range(apagar):
+        tecla(0x08)
+    for ch in texto.replace("\r\n", "\n"):
+        if ch == "\n":
+            tecla(0x0D)
+        else:
+            dados = ch.encode("utf-16-le")  # fora do BMP vira par substituto: duas entradas
+            for i in range(0, len(dados), 2):
+                tecla(0, int.from_bytes(dados[i:i + 2], "little"), 0x0004)  # KEYEVENTF_UNICODE
+    if tecla_final:
+        tecla(tecla_final)
+    if lista:
+        arr = (Entrada * len(lista))(*lista)
+        ctypes.windll.user32.SendInput(len(lista), arr, ctypes.sizeof(Entrada))
+
+
+class Snippets(QObject):
+    """Gancho de teclado (WH_KEYBOARD_LL) numa thread própria, ligado só se houver snippet.
+    O gancho só anota e engole o delimitador; a troca do texto é feita na thread do Qt."""
+    achou = Signal(int, int)  # índice do snippet, tecla delimitadora (0 = imediato)
+
+    DELIMITADORES = (0x20, 0x09, 0x0D)
+
+    def __init__(self, cfg):
+        super().__init__()
+        self.cfg = cfg
+        self.thread = None
+        self.tid = 0
+        self.buffer = ""
+        self.janela = 0
+        self.achou.connect(self._expandir)
+
+    def atualizar(self):
+        """Liga ou desliga o gancho conforme a configuração."""
+        quer = (sys.platform == "win32" and self.cfg["snippetsLigados"]
+                and any(s["gatilho"] for s in self.cfg["snippets"]))
+        if quer and not self.thread:
+            self.thread = threading.Thread(target=self._laco, daemon=True)
+            self.thread.start()
+        elif not quer and self.thread:
+            self.parar()
+
+    def parar(self):
+        if self.thread and self.tid:
+            import ctypes
+            ctypes.windll.user32.PostThreadMessageW(self.tid, 0x0012, 0, 0)  # WM_QUIT
+            self.thread.join(1)
+        self.thread, self.tid = None, 0
+
+    def _laco(self):
+        import ctypes
+        from ctypes import wintypes as wt
+        u, k = ctypes.windll.user32, ctypes.windll.kernel32
+
+        class Kbd(ctypes.Structure):
+            _fields_ = [("vkCode", wt.DWORD), ("scanCode", wt.DWORD), ("flags", wt.DWORD),
+                        ("time", wt.DWORD), ("dwExtraInfo", ctypes.c_size_t)]
+
+        PROC = ctypes.WINFUNCTYPE(ctypes.c_ssize_t, ctypes.c_int, wt.WPARAM, wt.LPARAM)
+        u.CallNextHookEx.argtypes = (ctypes.c_void_p, ctypes.c_int, wt.WPARAM, wt.LPARAM)
+        u.CallNextHookEx.restype = ctypes.c_ssize_t
+        u.SetWindowsHookExW.argtypes = (ctypes.c_int, PROC, wt.HINSTANCE, wt.DWORD)
+        u.SetWindowsHookExW.restype = ctypes.c_void_p
+        u.ToUnicodeEx.argtypes = (wt.UINT, wt.UINT, ctypes.c_char_p, wt.LPWSTR, ctypes.c_int,
+                                  wt.UINT, ctypes.c_void_p)
+        u.GetKeyboardLayout.restype = ctypes.c_void_p
+        estado = ctypes.create_string_buffer(256)
+        saida = ctypes.create_unicode_buffer(8)
+
+        def caractere(vk, scan):
+            for t in (0x10, 0x11, 0x12):  # shift, ctrl, alt: lidos agora, não da fila desta thread
+                estado[t] = b"\x80" if u.GetAsyncKeyState(t) & 0x8000 else b"\x00"
+            estado[0x14] = b"\x01" if u.GetKeyState(0x14) & 1 else b"\x00"  # caps lock
+            h = u.GetForegroundWindow()
+            layout = u.GetKeyboardLayout(u.GetWindowThreadProcessId(h, None))
+            # flag 4: não mexe no estado de acento do Windows (senão ´ + a deixaria de dar á)
+            n = u.ToUnicodeEx(vk, scan, estado, saida, 8, 4, layout)
+            return h, (saida.value[:n] if n > 0 else "")
+
+        def gancho(n, wparam, lparam):
+            try:
+                if n == 0 and wparam in (0x0100, 0x0104):  # WM_KEYDOWN, WM_SYSKEYDOWN
+                    e = Kbd.from_address(lparam)
+                    if not e.flags & 0x10 and self._tecla(e.vkCode, e.scanCode, caractere):
+                        return 1  # engole o delimitador: a troca manda ele de novo depois
+            except Exception:
+                pass  # o gancho nunca pode derrubar o teclado
+            return u.CallNextHookEx(None, n, wparam, lparam)
+
+        self._proc = PROC(gancho)  # guardado: se o coletor de lixo levar, o Windows chama lixo
+        self.tid = k.GetCurrentThreadId()
+        h = u.SetWindowsHookExW(13, self._proc, None, 0)
+        msg = wt.MSG()
+        while u.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
+            pass
+        if h:
+            u.UnhookWindowsHookEx(ctypes.c_void_p(h))
+
+    def _tecla(self, vk, scan, caractere):
+        """Devolve True para engolir a tecla. Roda dentro do gancho: tem de ser rápido."""
+        ctrl, alt = tecla_apertada(0x11), tecla_apertada(0x12)
+        if ctrl != alt:  # atalho com Ctrl ou Alt não é texto; os dois juntos são o AltGr
+            self.buffer = ""
+            return False
+        if vk == 0x08:
+            self.buffer = self.buffer[:-1]
+            return False
+        if vk in self.DELIMITADORES:
+            i = self._procurar(imediato=False)
+            self.buffer = ""
+            if i is not None:
+                self.achou.emit(i, vk)
+                return True
+            return False
+        janela, ch = caractere(vk, scan)
+        if janela != self.janela:
+            self.buffer, self.janela = "", janela
+        if not ch or not ch.isprintable():
+            if vk not in (0x10, 0xA0, 0xA1, 0x14):  # shift e caps não interrompem a palavra
+                self.buffer = ""
+            return False
+        self.buffer = (self.buffer + ch)[-64:]
+        i = self._procurar(imediato=True)
+        if i is not None:
+            self.buffer = ""
+            self.achou.emit(i, 0)
+            return True  # a última letra do gatilho nem chega ao programa
+        return False
+
+    def _procurar(self, imediato):
+        for i, s in enumerate(self.cfg["snippets"]):
+            g = s["gatilho"]
+            if not g or bool(s["imediato"]) != imediato:
+                continue
+            fim = self.buffer[-len(g):]
+            if fim == g or (s["ignorarCaixa"] and fim.lower() == g.lower()):
+                return i
+        return None
+
+    def _expandir(self, i, delimitador):
+        s = self.cfg["snippets"][i]
+        apagar = len(s["gatilho"]) - (1 if delimitador == 0 else 0)
+        digitar(expandir_variaveis(s["texto"]), apagar, delimitador)
+        if self.cfg["snippetsSom"]:
+            import winsound
+            winsound.MessageBeep(0)
+
+
+class MenuSnippets(QWidget):
+    """Menu rápido: busca e insere um snippet onde está o cursor de texto."""
+
+    def __init__(self, cfg):
+        super().__init__(None)
+        self.cfg = cfg
+        self.anterior = 0
+        self.setWindowFlags(Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool)
+        self.setStyleSheet("QWidget{background:#1c1f27;color:#e8ebf2;font-size:13px}"
+                           "QLineEdit{border:1px solid #3a3f4c;border-radius:6px;padding:6px}"
+                           "QListWidget{border:none}"
+                           "QListWidget::item{padding:6px;border-radius:6px}"
+                           "QListWidget::item:selected{background:#2f3542}")
+        v = QVBoxLayout(self)
+        v.setContentsMargins(8, 8, 8, 8)
+        self.busca = QLineEdit()
+        self.busca.setPlaceholderText("Buscar snippet…")
+        self.busca.textChanged.connect(self._filtrar)
+        self.busca.returnPressed.connect(self._escolher)
+        self.lista = QListWidget()
+        self.lista.itemActivated.connect(lambda _: self._escolher())
+        v.addWidget(self.busca)
+        v.addWidget(self.lista)
+        self.resize(360, 320)
+        self.busca.installEventFilter(self)
+
+    def alternar(self):
+        if self.isVisible():
+            return self.hide()
+        if not self.cfg["snippetsMenu"]:
+            return
+        if sys.platform == "win32":
+            import ctypes
+            self.anterior = ctypes.windll.user32.GetForegroundWindow()
+        self.busca.clear()
+        self._filtrar("")
+        pos = QCursor.pos()
+        g = (QGuiApplication.screenAt(pos) or QGuiApplication.primaryScreen()).availableGeometry()
+        self.move(min(pos.x(), g.right() - self.width()), min(pos.y(), g.bottom() - self.height()))
+        self.show()
+        self.raise_()
+        self.activateWindow()
+        self.busca.setFocus()
+
+    def _filtrar(self, texto):
+        self.lista.clear()
+        t = texto.strip().lower()
+        for i, s in enumerate(self.cfg["snippets"]):
+            if not s["menu"]:
+                continue
+            junto = " ".join((s["nome"], s["gatilho"], s["pasta"], s["texto"])).lower()
+            if t and t not in junto:
+                continue
+            rotulo = (f"{s['pasta']} / " if s["pasta"] else "") + (s["nome"] or s["gatilho"])
+            item = QListWidgetItem(f"{rotulo}    {s['gatilho']}")
+            item.setData(Qt.UserRole, i)
+            item.setToolTip(s["texto"][:300])
+            self.lista.addItem(item)
+        if self.lista.count():
+            self.lista.setCurrentRow(0)
+
+    def _escolher(self):
+        item = self.lista.currentItem()
+        self.hide()
+        if not item:
+            return
+        texto = expandir_variaveis(self.cfg["snippets"][item.data(Qt.UserRole)]["texto"])
+        if sys.platform == "win32" and self.anterior:
+            import ctypes
+            ctypes.windll.user32.SetForegroundWindow(self.anterior)
+        QTimer.singleShot(120, lambda: digitar(texto))
+
+    def eventFilter(self, obj, e):
+        # setas e Esc na busca andam pela lista / fecham
+        if e.type() == QEvent.KeyPress:
+            if e.key() == Qt.Key_Escape:
+                self.hide()
+                return True
+            if e.key() in (Qt.Key_Down, Qt.Key_Up):
+                r = self.lista.currentRow() + (1 if e.key() == Qt.Key_Down else -1)
+                self.lista.setCurrentRow(max(0, min(self.lista.count() - 1, r)))
+                return True
+        return False
+
+    def changeEvent(self, e):
+        if e.type() == QEvent.ActivationChange and not self.isActiveWindow():
+            self.hide()  # clicou fora
+        super().changeEvent(e)
 
 
 # --------------------------------------------------------------------------
@@ -2056,6 +2588,8 @@ def partir_atalho(texto):
             mods |= MODS[parte]
         elif len(parte) == 1:
             vk = ord(parte.upper())
+        elif parte == "space":
+            vk = 0x20
         elif parte.startswith("f") and parte[1:].isdigit() and 1 <= int(parte[1:]) <= 24:
             vk = 0x70 + int(parte[1:]) - 1
     return (mods, vk) if (mods and vk) else (0, 0)
@@ -2086,7 +2620,7 @@ class Atalhos(QAbstractNativeEventFilter):
             if not vk:
                 falhas.append(nome)
                 continue
-            if u.RegisterHotKey(None, i, mods, vk):
+            if u.RegisterHotKey(None, i, mods | 0x4000, vk):  # MOD_NOREPEAT
                 self.ids[i] = nome
             else:
                 falhas.append(nome)   # outro programa já usa a combinação
@@ -2162,6 +2696,85 @@ SOBRE = f"""<h3 style="margin-bottom:2px">{APP} {VERSAO}</h3>
 <p style="color:#888;font-size:11px">Feito com Qt por meio do PySide6, distribuído
 pelo Qt Project sob a licença LGPL v3. Qt é marca da The Qt Company.</p>
 """
+
+
+class EditorSnippet(QDialog):
+    """Novo snippet / editar snippet."""
+
+    def __init__(self, pai, atual, pastas, outros_gatilhos):
+        super().__init__(pai)
+        self.setWindowTitle("Snippet")
+        self.outros = outros_gatilhos
+        self.valor = None
+        g = QGridLayout(self)
+        self.nome = QLineEdit(atual["nome"])
+        self.nome.setPlaceholderText("Meu e-mail")
+        self.gatilho = QLineEdit(atual["gatilho"])
+        self.gatilho.setPlaceholderText(";email")
+        self.quando = QComboBox()
+        self.quando.addItem("Após espaço, Tab ou Enter", False)
+        self.quando.addItem("Imediatamente", True)
+        self.quando.setCurrentIndex(1 if atual["imediato"] else 0)
+        self.caixa = QCheckBox("Ignorar maiúsculas e minúsculas")
+        self.caixa.setChecked(bool(atual["ignorarCaixa"]))
+        self.pasta = QComboBox()
+        self.pasta.setEditable(True)
+        self.pasta.addItems([""] + pastas)
+        self.pasta.setCurrentText(atual["pasta"])
+        self.menu = QCheckBox("Mostrar no menu rápido")
+        self.menu.setChecked(bool(atual["menu"]))
+        self.texto = QPlainTextEdit(atual["texto"])
+        self.texto.setMinimumHeight(140)
+        inserir = QToolButton()
+        inserir.setText("Inserir data/hora")
+        inserir.setPopupMode(QToolButton.InstantPopup)
+        m = QMenu(inserir)
+        for rotulo, var in (("Data", "{{date}}"), ("Hora", "{{time}}"), ("Data e hora", "{{datetime}}"),
+                            ("Data ISO (2026-12-31)", "{{date:yyyy-MM-dd}}"),
+                            ("Dia da semana", "{{date:dddd}}"),
+                            ("Hora em Nova York", "{{time-tz(America/New_York):HH:mm}}"),
+                            ("Área de transferência", "{{clipboard}}")):
+            m.addAction(f"{rotulo}    {var}", lambda var=var: self.texto.insertPlainText(var))
+        inserir.setMenu(m)
+        self.aviso = QLabel("")
+        self.aviso.setStyleSheet("color:#c87")
+        linhas = (("Nome", self.nome), ("Gatilho", self.gatilho), ("Expandir", self.quando),
+                  ("", self.caixa), ("Pasta", self.pasta), ("", self.menu))
+        for r, (rotulo, wd) in enumerate(linhas):
+            g.addWidget(QLabel(rotulo), r, 0)
+            g.addWidget(wd, r, 1)
+        r = len(linhas)
+        topo = QHBoxLayout()
+        topo.addWidget(QLabel("Texto"))
+        topo.addStretch(1)
+        topo.addWidget(inserir)
+        g.addLayout(topo, r, 0, 1, 2)
+        g.addWidget(self.texto, r + 1, 0, 1, 2)
+        g.addWidget(self.aviso, r + 2, 0, 1, 2)
+        botoes = QHBoxLayout()
+        botoes.addStretch(1)
+        cancelar, ok = QPushButton("Cancelar"), QPushButton("Salvar")
+        ok.setDefault(True)
+        cancelar.clicked.connect(self.reject)
+        ok.clicked.connect(self._salvar)
+        botoes.addWidget(cancelar)
+        botoes.addWidget(ok)
+        g.addLayout(botoes, r + 3, 0, 1, 2)
+        self.resize(460, 480)
+
+    def _salvar(self):
+        gatilho = self.gatilho.text().strip()
+        if not gatilho or any(ch.isspace() for ch in gatilho):
+            return self.aviso.setText("O gatilho precisa de pelo menos um caractere e não pode ter espaço.")
+        if gatilho.lower() in self.outros:
+            return self.aviso.setText("Outro snippet já usa esse gatilho.")
+        if not self.texto.toPlainText():
+            return self.aviso.setText("Escreva o texto do snippet.")
+        self.valor = {"nome": self.nome.text().strip(), "gatilho": gatilho,
+                      "imediato": bool(self.quando.currentData()),
+                      "ignorarCaixa": self.caixa.isChecked(), "pasta": self.pasta.currentText().strip(),
+                      "menu": self.menu.isChecked(), "texto": self.texto.toPlainText()}
+        self.accept()
 
 
 class Sobre(QDialog):
@@ -2250,6 +2863,10 @@ QPushButton {{ {botao} border-radius:10px; padding:6px 14px; }}
 QLineEdit, QComboBox {{ background:{campo}; border:1px solid {borda}; border-radius:8px;
                        padding:4px 8px; }}
 QComboBox QAbstractItemView {{ background:{campo}; color:{texto}; }}
+QPlainTextEdit, QListWidget {{ background:{campo}; border:1px solid {borda}; border-radius:8px; }}
+QCheckBox::indicator {{ width:16px; height:16px; border:1px solid {borda}; border-radius:5px;
+                       background:{campo}; }}
+QCheckBox::indicator:checked {{ background:{degrade}; border:1px solid {a}; }}
 QScrollBar:vertical {{ width:8px; background:transparent; margin:2px; }}
 QScrollBar::handle:vertical {{ background:{forte}; border-radius:3px; min-height:30px; }}
 QScrollBar::add-line, QScrollBar::sub-line, QScrollBar::add-page, QScrollBar::sub-page
@@ -2360,6 +2977,8 @@ class Ajustes(QWidget):
         self.atualizador.achou.connect(self._achou)
         self.atualizador.baixou.connect(self._baixou)
         self.manual = False
+        self.radial = None    # MenuRadial e Snippets, ligados pelo main depois de criados
+        self.snippets = None
 
         # coluna de botões à esquerda e uma página por vez, como o painel do WinGlass
         raiz = QHBoxLayout(self)
@@ -2384,6 +3003,8 @@ class Ajustes(QWidget):
                 ("\uf0e2", "Radial", "Menu radial",
                  "Uma roda de atalhos que abre em volta do cursor com uma combinação de teclas.",
                  self._aba_radial()),
+                ("\ue8d2", "Snippets", "Snippets",
+                 "Textos prontos que entram no lugar de um gatilho digitado.", self._aba_snippets()),
                 ("\ue713", "Sistema", "Sistema", "Aparência, inicialização, atualizações e perfis.",
                  self._aba_sistema()))):
             self.paginas.addWidget(self._rolagem(self._pagina(titulo, sub, pagina)))
@@ -2488,7 +3109,7 @@ class Ajustes(QWidget):
         nota.setWordWrap(True)
         v.addWidget(nota)
         g = QGridLayout()
-        for r, (nome, rotulo) in enumerate((n, t) for n, t in ACOES.items() if n != "radial"):
+        for r, (nome, rotulo) in enumerate((n, t) for n, t in ACOES.items() if n == "ligar"):
             g.addWidget(QLabel(rotulo), r, 0)
             b = BotaoAtalho(self.cfg["atalhos"].get(nome, ""),
                             lambda t, n=nome: self._set_atalho(n, t))
@@ -2592,89 +3213,264 @@ class Ajustes(QWidget):
         g.setRowStretch(6, 1)
         return w
 
+    def _opcao(self, v, titulo, descricao, controle):
+        """Linha no jeito dos ajustes do Windows: título e descrição à esquerda, controle à direita."""
+        linha = QHBoxLayout()
+        textos = QVBoxLayout()
+        textos.setSpacing(1)
+        t = QLabel(titulo)
+        t.setStyleSheet("font-weight:600")
+        textos.addWidget(t)
+        if descricao:
+            d = QLabel(descricao)
+            d.setWordWrap(True)
+            d.setStyleSheet("color:#888")
+            textos.addWidget(d)
+        linha.addLayout(textos, 1)
+        linha.addWidget(controle, 0, Qt.AlignVCenter)
+        v.addLayout(linha)
+        return controle
+
+    def _combo(self, chave, opcoes):
+        c = QComboBox()
+        for k, nome in opcoes:
+            c.addItem(nome, k)
+        c.setCurrentIndex(max(0, c.findData(self.cfg[chave])))
+        c.currentIndexChanged.connect(lambda _, k=chave, c=c: self._set(k, c.currentData()))
+        self.controles[chave] = c
+        return c
+
     def _aba_radial(self):
         w = QWidget()
         v = QVBoxLayout(w)
-        m = self._grupo(v, "Menu")
-        self.controles["radialLigado"] = self._caixa(m, "radialLigado", "Menu radial ligado")
-        linha = QHBoxLayout()
-        linha.addWidget(QLabel("Atalho para abrir"))
-        linha.addWidget(BotaoAtalho(self.cfg["atalhos"].get("radial", ""),
-                                    lambda t: self._set_atalho("radial", t)), 1)
-        linha.addWidget(QLabel("Seções"))
+        m = self._grupo(v, "Abrir")
+        lig = QCheckBox()
+        lig.setChecked(bool(self.cfg["radialLigado"]))
+        lig.toggled.connect(lambda b: self._set("radialLigado", b))
+        self.controles["radialLigado"] = lig
+        self._opcao(m, "Usar o menu radial",
+                    "Uma roda de ações em volta do cursor, aberta por um atalho ou botão do mouse.", lig)
+        self._opcao(m, "Atalho de teclado", "Clique e aperte a combinação. Backspace apaga.",
+                    BotaoAtalho(self.cfg["atalhos"].get("radial", ""),
+                                lambda t: self._set_atalho("radial", t)))
+        self._opcao(m, "Botão do mouse",
+                    "Os botões laterais continuam fazendo voltar/avançar no navegador.",
+                    self._combo("radialMouse", (("nenhum", "Nenhum"),
+                                                ("x1", "Botão lateral de trás"),
+                                                ("x2", "Botão lateral da frente"),
+                                                ("duplo", "Dois cliques rápidos no direito"))))
+        self._opcao(m, "Comportamento de abertura",
+                    "Apertar deixa a roda aberta para clicar. Segurar executa a seção sob o "
+                    "cursor ao soltar.",
+                    self._combo("radialModo", (("auto", "Apertar ou segurar"),
+                                               ("pressionar", "Apertar"), ("segurar", "Segurar"))))
+        self._opcao(m, "Abre", "",
+                    self._combo("radialPosicao", (("ponteiro", "No ponteiro"),
+                                                  ("centro", "No centro da tela"))))
+        teste = QPushButton("Experimentar")
+        teste.clicked.connect(lambda: self.radial and self.radial.abrir())
+        self._opcao(m, "Testar agora", "Abre a roda aqui. Esc ou um clique fora fecha.", teste)
+
+        a = self._grupo(v, "Aparência")
         c = QComboBox()
         for n in (4, 5, 6):
-            c.addItem(str(n), n)
+            c.addItem(f"{n} seções", n)
         c.setCurrentIndex(max(0, c.findData(secoes_radial(self.cfg))))
         c.currentIndexChanged.connect(lambda _: self._set("radialSecoes", c.currentData()))
         self.controles["radialSecoes"] = c
-        linha.addWidget(c)
-        m.addLayout(linha)
-        m.addLayout(self._grade(["radialTamanho", "radialOpacidade"]))
-        linha = QHBoxLayout()
-        linha.addWidget(QLabel("Cor do fundo"))
+        self._opcao(a, "Seções", "", c)
+        a.addLayout(self._grade(["radialTamanho", "radialOpacidade"]))
         self.botao_fundo_radial = QPushButton()
         self.botao_fundo_radial.setFixedSize(30, 30)
         self.botao_fundo_radial.clicked.connect(self._fundo_radial)
-        linha.addWidget(self.botao_fundo_radial)
-        linha.addStretch(1)
-        m.addLayout(linha)
+        self._opcao(a, "Cor do fundo", "", self.botao_fundo_radial)
         self.controles["radialCorRastro"] = self._caixa(
-            m, "radialCorRastro", "Usar a cor do rastro em todos os ícones")
+            a, "radialCorRastro", "Usar a cor do rastro em todos os ícones")
         self.previa_radial = QLabel()
         self.previa_radial.setAlignment(Qt.AlignCenter)
-        m.addWidget(self.previa_radial)
-        nota = QLabel("O centro da roda fica na ponta do cursor. Clique numa seção para "
-                      "executar; o meio abre esta página. Esc ou um clique fora fecha.")
-        nota.setWordWrap(True)
-        nota.setStyleSheet("color:#888")
-        m.addWidget(nota)
+        a.addWidget(self.previa_radial)
 
-        s = self._grupo(v, "Seções (a 1 fica no alto, as outras seguem no sentido do relógio)")
+        s = self._grupo(v, "Ações")
+        topo = QHBoxLayout()
+        dica = QLabel("A seção 1 fica no alto; as outras seguem no sentido do relógio. "
+                      "O meio da roda abre esta página.")
+        dica.setWordWrap(True)
+        dica.setStyleSheet("color:#888")
+        topo.addWidget(dica, 1)
+        redefinir = QPushButton("Redefinir")
+        redefinir.setToolTip("Volta as seis seções para as ações de fábrica")
+        redefinir.clicked.connect(self._redefinir_radial)
+        topo.addWidget(redefinir, 0, Qt.AlignTop)
+        s.addLayout(topo)
         g = QGridLayout()
+        g.setHorizontalSpacing(8)
+        for col, titulo in enumerate(("Seção", "Ícone", "Cor", "Ação ao clicar")):
+            t = QLabel(titulo)
+            t.setStyleSheet("color:#888;font-size:11px")
+            g.addWidget(t, 0, col, 1, 3 if col == 3 else 1)
         self.linhas_radial = []
         for i in range(6):
             item = self.cfg["radialItens"][i]
-            ic = QComboBox()
-            ic.setMaxVisibleItems(16)
-            for k, (nome, _) in ICONES.items():
-                ic.addItem(self._icone_lista(k), nome, k)
-            ic.setCurrentIndex(max(0, ic.findData(item["icone"])))
-            ic.currentIndexChanged.connect(lambda _, i=i, ic=ic: self._set_item(i, "icone", ic.currentData()))
+            ic = QToolButton()
+            ic.setIconSize(QSize(24, 24))
+            ic.setFixedSize(40, 34)
+            ic.setPopupMode(QToolButton.InstantPopup)
+            ic.setMenu(self._grade_icones(i, ic))
             cor = QPushButton()
             cor.setFixedSize(26, 26)
+            cor.setToolTip("Cor do ícone")
             cor.clicked.connect(lambda _=False, i=i: self._cor_item(i))
             acao = QLineEdit(item["acao"])
             acao.setPlaceholderText("Win+Shift+S, https://… ou programa")
             acao.editingFinished.connect(lambda i=i, a=acao: self._set_item(i, "acao", a.text().strip()))
-            prontas = QToolButton()
-            prontas.setText("Prontas")
-            prontas.setPopupMode(QToolButton.InstantPopup)
-            menu = QMenu(prontas)
-            for nome, a, icone in ACOES_PRONTAS:
-                menu.addAction(nome, lambda i=i, a=a, icone=icone, ed=acao, ic=ic: (
-                    ed.setText(a), self._set_item(i, "acao", a),
-                    ic.setCurrentIndex(max(0, ic.findData(icone)))))
-            prontas.setMenu(menu)
+            comuns = QToolButton()
+            comuns.setText("Ações comuns")
+            comuns.setToolTip("Ações do Windows já prontas")
+            comuns.setPopupMode(QToolButton.InstantPopup)
+            menu = QMenu(comuns)
+            for nome, a_, icone in ACOES_PRONTAS:
+                menu.addAction(self._icone_lista(icone), nome,
+                               lambda i=i, a_=a_, icone=icone, ed=acao: (
+                                   ed.setText(a_), self._set_item(i, "acao", a_),
+                                   self._set_item(i, "icone", icone)))
+            comuns.setMenu(menu)
             prog = QToolButton()
-            prog.setText("…")
-            prog.setToolTip("Escolher um programa")
+            prog.setText("Programa…")
+            prog.setToolTip("Escolher um programa ou atalho (.exe, .lnk)")
             prog.clicked.connect(lambda _=False, i=i, ed=acao: self._programa_item(i, ed))
             num = QLabel(str(i + 1))
-            widgets = (num, ic, cor, acao, prontas, prog)
+            num.setAlignment(Qt.AlignCenter)
+            widgets = (num, ic, cor, acao, comuns, prog)
             for col, wd in enumerate(widgets):
-                g.addWidget(wd, i, col)
-            self.linhas_radial.append((widgets, cor))
+                g.addWidget(wd, i + 1, col)
+            self.linhas_radial.append((widgets, cor, ic, acao))
         g.setColumnStretch(3, 1)
         s.addLayout(g)
         nota = QLabel("Ação: teclas (Win+Shift+S, PrintScreen, PlayPause), um site (https://…) "
-                      "ou o caminho de um programa. Teclas vão para a janela que estava em uso.")
+                      "ou o caminho de um programa. Teclas vão para a janela que estava em uso. "
+                      "Touchpad: nos ajustes de touchpad do Windows, um gesto de quatro dedos "
+                      "pode mandar o atalho desta página.")
         nota.setWordWrap(True)
         nota.setStyleSheet("color:#888")
         s.addWidget(nota)
         v.addStretch(1)
         self._atualizar_radial()
         return w
+
+    def _grade_icones(self, i, botao):
+        """Todos os ícones numa grade, em vez de uma lista comprida."""
+        menu = QMenu(botao)
+        caixa = QWidget()
+        g = QGridLayout(caixa)
+        g.setSpacing(2)
+        g.setContentsMargins(6, 6, 6, 6)
+        for n, (k, (nome, _)) in enumerate(ICONES.items()):
+            b = QToolButton()
+            b.setAutoRaise(True)
+            b.setIcon(self._icone_lista(k))
+            b.setIconSize(QSize(22, 22))
+            b.setFixedSize(34, 34)
+            b.setToolTip(nome)
+            b.clicked.connect(lambda _=False, k=k: (menu.close(), self._set_item(i, "icone", k)))
+            g.addWidget(b, n // 10, n % 10)
+        acao = QWidgetAction(menu)
+        acao.setDefaultWidget(caixa)
+        menu.addAction(acao)
+        return menu
+
+    def _redefinir_radial(self):
+        self.cfg["radialItens"] = json.loads(json.dumps(PADRAO["radialItens"]))
+        for i, (_, _, _, acao) in enumerate(self.linhas_radial):
+            acao.setText(self.cfg["radialItens"][i]["acao"])
+        salvar(self.cfg)
+        self._atualizar_radial()
+
+    def _aba_snippets(self):
+        w = QWidget()
+        v = QVBoxLayout(w)
+        e = self._grupo(v, "Expansão")
+        for chave, titulo, desc in (
+                ("snippetsLigados", "Expandir snippets enquanto digita",
+                 "Digite o gatilho (por exemplo ;email) e o texto entra no lugar."),
+                ("snippetsSom", "Tocar um som ao expandir", "")):
+            c = QCheckBox()
+            c.setChecked(bool(self.cfg[chave]))
+            c.toggled.connect(lambda b, k=chave: self._set(k, b))
+            self.controles[chave] = c
+            self._opcao(e, titulo, desc, c)
+        r = self._grupo(v, "Menu rápido de snippets")
+        c = QCheckBox()
+        c.setChecked(bool(self.cfg["snippetsMenu"]))
+        c.toggled.connect(lambda b: self._set("snippetsMenu", b))
+        self.controles["snippetsMenu"] = c
+        self._opcao(r, "Abrir snippets por um menu",
+                    "O atalho abre uma lista com busca; o escolhido é digitado onde está o "
+                    "cursor de texto.", c)
+        self._opcao(r, "Atalho do menu", "",
+                    BotaoAtalho(self.cfg["atalhos"].get("snippets", ""),
+                                lambda t: self._set_atalho("snippets", t)))
+        s = self._grupo(v, "Snippets")
+        self.lista_snippets = QListWidget()
+        self.lista_snippets.setMinimumHeight(180)
+        self.lista_snippets.itemDoubleClicked.connect(lambda _: self._editar_snippet())
+        s.addWidget(self.lista_snippets)
+        linha = QHBoxLayout()
+        for texto, f in (("+ Adicionar snippet", lambda: self._editar_snippet(novo=True)),
+                         ("Editar", self._editar_snippet), ("Excluir", self._apagar_snippet)):
+            b = QPushButton(texto)
+            b.clicked.connect(f)
+            linha.addWidget(b)
+        linha.addStretch(1)
+        s.addLayout(linha)
+        nota = QLabel("Variáveis no texto: {{date}}, {{time}}, {{datetime}} e {{clipboard}}. "
+                      "Formato depois de dois-pontos: {{date:yyyy-MM-dd}}. Outro fuso: "
+                      "{{date-tz(America/New_York):yyyy-MM-dd}}. Não funciona em janelas abertas "
+                      "como administrador.")
+        nota.setWordWrap(True)
+        nota.setStyleSheet("color:#888")
+        s.addWidget(nota)
+        v.addStretch(1)
+        self._listar_snippets()
+        return w
+
+    def _listar_snippets(self):
+        self.lista_snippets.clear()
+        for s in self.cfg["snippets"]:
+            pasta = f"{s['pasta']} / " if s["pasta"] else ""
+            self.lista_snippets.addItem(f"{pasta}{s['nome'] or '(sem nome)'}    {s['gatilho']}")
+
+    def _editar_snippet(self, novo=False):
+        i = self.lista_snippets.currentRow()
+        if not novo and i < 0:
+            return
+        atual = dict(CAMPOS_SNIPPET) if novo else self.cfg["snippets"][i]
+        pastas = sorted({s["pasta"] for s in self.cfg["snippets"] if s["pasta"]})
+        outros = [s["gatilho"].lower() for j, s in enumerate(self.cfg["snippets"]) if novo or j != i]
+        d = EditorSnippet(self, atual, pastas, outros)
+        if d.exec() != QDialog.Accepted:
+            return
+        if novo:
+            self.cfg["snippets"].append(d.valor)
+        else:
+            self.cfg["snippets"][i] = d.valor
+        salvar(self.cfg)
+        self._listar_snippets()
+        if self.snippets:
+            self.snippets.atualizar()
+
+    def _apagar_snippet(self):
+        i = self.lista_snippets.currentRow()
+        if i < 0:
+            return
+        s = self.cfg["snippets"][i]
+        if QMessageBox.question(self, APP, f"Excluir o snippet {s['nome'] or s['gatilho']}?") \
+                != QMessageBox.Yes:
+            return
+        del self.cfg["snippets"][i]
+        salvar(self.cfg)
+        self._listar_snippets()
+        if self.snippets:
+            self.snippets.atualizar()
 
     def _icone_lista(self, chave):
         """Ícone da lista em cinza médio, que aparece no tema claro e no escuro."""
@@ -2717,9 +3513,11 @@ class Ajustes(QWidget):
         if not hasattr(self, "previa_radial"):
             return
         n = secoes_radial(self.cfg)
-        for i, (widgets, cor) in enumerate(self.linhas_radial):
+        for i, (widgets, cor, ic, _) in enumerate(self.linhas_radial):
             for wd in widgets:
                 wd.setVisible(i < n)
+            ic.setIcon(self._icone_lista(self.cfg["radialItens"][i]["icone"]))
+            ic.setToolTip(ICONES.get(self.cfg["radialItens"][i]["icone"], ("",))[0])
             cor.setStyleSheet(f"background:{self.cfg['radialItens'][i]['cor']};"
                               "border:2px solid #444;border-radius:13px;")
             cor.setEnabled(not self.cfg["radialCorRastro"])
@@ -2914,6 +3712,8 @@ class Ajustes(QWidget):
             self.aplicar_tema()
         if chave.startswith("radial") or chave in ("cor", "corSistema", "paleta"):
             self._atualizar_radial()
+        if chave.startswith("snippets") and self.snippets:
+            self.snippets.atualizar()
         salvar(self.cfg)
         self.aplicar()
 
@@ -3073,8 +3873,10 @@ class Ajustes(QWidget):
         guardados = self.cfg["perfis"]
         atalhos, gestos = dict(self.cfg["atalhos"]), dict(self.cfg["gestos"])
         itens = self.cfg["radialItens"]  # seções do menu: o usuário escreveu, como os gestos
+        snippets = self.cfg["snippets"]
         self.cfg.update(json.loads(json.dumps(PADRAO)))
         self.cfg["radialItens"] = itens
+        self.cfg["snippets"] = snippets
         self.cfg["perfis"] = guardados
         self.cfg["atalhos"] = atalhos
         self.cfg["gestos"] = gestos  # como os atalhos: o usuário escreveu, não é aparência
@@ -3097,7 +3899,7 @@ class Ajustes(QWidget):
         self.cfg["perfis"][nome] = {k: self.cfg[k] for k in PADRAO
                                     if k not in ("perfis", "atalhos", "gestosLigados", "gestos",
                                                  "temaApp", "procurarAtualizacao", "ocultarCaptura")
-                                    and not k.startswith("radial")}
+                                    and not k.startswith(("radial", "snippets"))}
         salvar(self.cfg)
         self.combo.clear()
         self.combo.addItems(self._nomes_perfis())
@@ -3185,10 +3987,16 @@ def main():
 
     radial = MenuRadial(cfg, rastro, lambda: (janela.ir_para(3), janela.show(), janela.raise_(),
                                               janela.activateWindow()))
-    atalhos = Atalhos({"ligar": alternar, "radial": radial.alternar})
+    menu_snippets = MenuSnippets(cfg)
+    atalhos = Atalhos({"ligar": alternar, "radial": radial.alternar,
+                       "snippets": menu_snippets.alternar})
     app.installNativeEventFilter(atalhos)
+    snippets = Snippets(cfg)
+    snippets.atualizar()
+    app.aboutToQuit.connect(snippets.parar)
 
     janela = Ajustes(cfg, rastro, atalhos, aplicar)
+    janela.radial, janela.snippets = radial, snippets
     janela.setWindowIcon(ic)
     janela.aplicar_tema()
     janela.show()

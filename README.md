@@ -24,7 +24,33 @@ pythonw curcomet.py
 
 `pythonw` em vez de `python` evita a janela preta de console atrás do programa.
 
-## O que mudou na versão 2.7.1
+## O que mudou na versão 2.8
+
+- **Snippets (página nova):** digite um gatilho, como `;email`, e ele vira o texto
+  guardado, depois de espaço, Tab ou Enter ou na hora. Cada snippet tem nome, pasta,
+  maiúsculas/minúsculas e som opcional. Variáveis: `{{date}}`, `{{time}}`,
+  `{{datetime}}`, `{{clipboard}}`, com formato (`{{date:yyyy-MM-dd}}`) e fuso
+  (`{{date-tz(America/New_York):HH:mm}}`). Ctrl+Shift+Espaço abre um menu com busca que
+  digita o snippet escolhido onde está o cursor de texto. Não funciona em janelas abertas
+  como administrador.
+- **Menu radial:** a página foi reorganizada, com títulos nas colunas, uma grade para
+  escolher o ícone e os botões "Ações comuns" e "Programa…". Também é novo:
+  - comportamento de abertura: apertar, segurar ou os dois (segurar executa a seção ao
+    soltar);
+  - abrir no ponteiro ou no centro da tela;
+  - abrir por um botão lateral do mouse ou por dois cliques rápidos no botão direito;
+  - botões "Experimentar" e "Redefinir".
+
+  Perto da borda da tela, a roda entra na tela em vez de ficar cortada.
+- **Curtir** agora segue o "gostei" das redes de vídeo: o joinha vazado se enche, sobe
+  inclinado com mola e solta confete colorido.
+- **Rastros novos:** Vento espiral, Aura dourada, Runas élficas.
+- **Cliques novos:** Esfera espiral, Explosão de aura, Círculo de runas. São desenhos
+  próprios, inspirados em animes e em fantasia medieval; as runas são inventadas.
+- As caixas de marcar aparecem também nos temas Claro, Escuro e translúcidos (antes só a
+  marcada se via).
+
+## O que mudou na versão 2.7.1 (sai junto com a 2.8)
 
 - **Esconder o rastro de prints e gravações** (Sistema, desligado por padrão): rastro,
   cliques e menu radial continuam na tela, mas não saem no ShareX, na Ferramenta de
