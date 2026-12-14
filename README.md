@@ -24,6 +24,14 @@ pythonw curcomet.py
 
 `pythonw` em vez de `python` evita a janela preta de console atrás do programa.
 
+## O que mudou na versão 2.9
+
+- **Som do clique** (Efeitos): Suave, Mecânico ou Estalo, com volume. Desligado por
+  padrão. Toca a cada clique esquerdo, mesmo com o efeito "Sem efeito"; ao escolher um
+  som, ele toca uma vez para você ouvir.
+- **Botão Testar** ao lado do efeito do clique: mostra o efeito e toca o som em cima do
+  botão, sem precisar clicar fora.
+
 ## O que mudou na versão 2.8.1
 
 - **Atualização pelo app:** depois de trocar o `.exe`, o CurComet reabria com o erro

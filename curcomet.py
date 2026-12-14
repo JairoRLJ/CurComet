@@ -30,7 +30,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QColorDialog, QComboBox,
                                QVBoxLayout, QWidget)
 
 APP = "CurComet"
-VERSAO = "2.8.1"
+VERSAO = "2.9.0"
 REPO = "JairoRLJ/CurComet"
 CONFIG = Path.home() / ".curcomet.json"
 
@@ -73,6 +73,8 @@ PADRAO = {
     "pausarTelaCheia": True,
     "tema": "neon",         # rastro temático (TEMAS)
     "explosao": "faiscas",  # efeito do clique esquerdo (EFEITOS)
+    "somClique": "nenhum",  # som do clique esquerdo (SONS_CLIQUE)
+    "somVolume": 60,        # % do som do clique
     "cursor": "sistema",    # estilo do cursor (ESTILOS_CURSOR); "sistema" não mexe no Windows
     "fps": 60,
     "ligado": True,
@@ -1041,6 +1043,57 @@ class Explosao:
                 bolinha(p, x + q["x"], y + q["y"], r, rgba(cor, k * 0.42 if fosco else k * 0.85))
 
 
+SONS_CLIQUE = {"nenhum": "Sem som", "suave": "Suave", "mecanico": "Mecânico", "estalo": "Estalo"}
+_SONS = {}  # (tipo, volume) -> caminho do .wav já gerado
+
+
+def som_clique(tipo, volume):
+    """Sintetiza o som (desenho próprio) num .wav temporário: PlaySound assíncrono não toca da memória."""
+    import array
+    import tempfile
+    import wave
+    taxa, ruido = 44100, random.Random(7)  # semente fixa: o mesmo som toda vez
+
+    def onda(t):
+        if tipo == "suave":  # "pop" grave que cai de tom
+            return math.sin(math.tau * (700 - 2500 * t) * t) * math.exp(-t * 70)
+        if tipo == "mecanico":  # duas batidas, como tecla apertando e soltando
+            soma = 0.0
+            for t0, a in ((0.0, 1.0), (0.045, 0.55)):
+                u = t - t0
+                if u >= 0:
+                    soma += a * (ruido.uniform(-1, 1) * 0.6 + math.sin(math.tau * 2200 * u) * 0.4) \
+                        * math.exp(-u * 400)
+            return soma
+        return (ruido.uniform(-1, 1) * 0.5 + math.sin(math.tau * 4200 * t) * 0.5) * math.exp(-t * 250)
+
+    dur = {"suave": 0.09, "mecanico": 0.08}.get(tipo, 0.05)
+    ganho = 32767 * 0.8 * volume / 100
+    amostras = array.array("h", (int(max(-1.0, min(1.0, onda(i / taxa))) * ganho)
+                                 for i in range(int(dur * taxa))))
+    caminho = Path(tempfile.gettempdir()) / f"curcomet_clique_{tipo}_{volume}.wav"
+    with wave.open(str(caminho), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(taxa)
+        w.writeframes(amostras.tobytes())
+    return caminho
+
+
+def tocar_clique(cfg):
+    tipo, volume = cfg.get("somClique"), int(cfg.get("somVolume", 60))
+    if tipo not in SONS_CLIQUE or tipo == "nenhum" or sys.platform != "win32":
+        return
+    try:
+        import winsound
+        if (tipo, volume) not in _SONS:
+            _SONS[(tipo, volume)] = str(som_clique(tipo, volume))
+        winsound.PlaySound(_SONS[(tipo, volume)],
+                           winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT)
+    except Exception:
+        pass  # sem placa de som ou %TEMP% sem escrita: o clique segue sem som
+
+
 def botao_esquerdo_apertado():
     """Lê o botão na hora: a camada atravessável não recebe o clique."""
     if sys.platform != "win32":
@@ -1326,6 +1379,12 @@ class Rastro(QWidget):
     def _intervalo(self):
         return max(8, 1000 // max(20, int(self.cfg["fps"])))
 
+    def testar_clique(self, x, y):
+        """Efeito e som do clique em x, y (coordenadas da tela); também o botão Testar."""
+        if self.cfg["explosao"] in EFEITOS and self.cfg["explosao"] != "nenhuma":
+            self.explosoes.append(Explosao(self.cfg["explosao"], x, y))
+        tocar_clique(self.cfg)
+
     def _cursor(self):
         p = QCursor.pos()
         return p.x(), p.y()
@@ -1434,8 +1493,8 @@ class Rastro(QWidget):
             return
 
         apertado = botao_esquerdo_apertado()
-        if apertado and not self.apertado and self.cfg["explosao"] in EFEITOS                 and self.cfg["explosao"] != "nenhuma":
-            self.explosoes.append(Explosao(self.cfg["explosao"], *self._cursor()))
+        if apertado and not self.apertado:
+            self.testar_clique(*self._cursor())
         self.apertado = apertado
 
         alvo = QPointF(*self._cursor())
@@ -2818,6 +2877,7 @@ ESCALAS = {
     "fps": (20, 60, 1, "{} /s", "Quadros por segundo"),
     "opacidade": (10, 100, 1, "{} %", "Opacidade"),
     "zzzTempo": (5, 600, 1, "{} s", "Dormir depois de"),
+    "somVolume": (5, 100, 1, "{} %", "Volume"),
     "radialTamanho": (90, 220, 1, "{} px", "Tamanho (raio)"),
     "radialOpacidade": (20, 100, 1, "{} %", "Opacidade do fundo"),
 }
@@ -3177,6 +3237,16 @@ class Ajustes(QWidget):
                 c.setIconSize(QSize(32, 32))
                 self._icones_cursor()
             g.addWidget(QLabel(rotulo), r, 0)
+            if chave == "explosao":
+                linha = QHBoxLayout()
+                linha.addWidget(c, 1)
+                teste = QPushButton("Testar")
+                teste.setToolTip("Mostra o efeito e toca o som aqui, em cima do botão")
+                teste.clicked.connect(lambda _=False, b=teste: self.rastro.testar_clique(
+                    b.mapToGlobal(b.rect().center()).x(), b.mapToGlobal(b.rect().center()).y()))
+                linha.addWidget(teste)
+                g.addLayout(linha, r, 1)
+                continue
             g.addWidget(c, r, 1)
         self.previa_papeis = QLabel()
         g.addWidget(self.previa_papeis, 3, 1)
@@ -3214,7 +3284,18 @@ class Ajustes(QWidget):
         n2.setStyleSheet("color:#888")
         e.addWidget(n2)
         g.addWidget(caixa, 5, 0, 1, 2)
-        g.setRowStretch(6, 1)
+        som = QGroupBox("Som do clique")
+        sv = QVBoxLayout(som)
+        c = QComboBox()
+        for k, nome in SONS_CLIQUE.items():
+            c.addItem(nome, k)
+        c.setCurrentIndex(max(0, c.findData(self.cfg["somClique"])))
+        c.currentIndexChanged.connect(lambda _, c=c: self._set("somClique", c.currentData()))
+        self.controles["somClique"] = c
+        self._opcao(sv, "Som", "Toca a cada clique esquerdo; ao escolher, você ouve uma vez.", c)
+        sv.addLayout(self._grade(["somVolume"]))
+        g.addWidget(som, 6, 0, 1, 2)
+        g.setRowStretch(7, 1)
         return w
 
     def _opcao(self, v, titulo, descricao, controle):
@@ -3716,6 +3797,8 @@ class Ajustes(QWidget):
             self.aplicar_tema()
         if chave.startswith("radial") or chave in ("cor", "corSistema", "paleta"):
             self._atualizar_radial()
+        if chave in ("somClique", "somVolume"):
+            tocar_clique(self.cfg)  # ouvir na hora o que escolheu
         if chave.startswith("snippets") and self.snippets:
             self.snippets.atualizar()
         salvar(self.cfg)

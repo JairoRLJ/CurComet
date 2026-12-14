@@ -340,6 +340,23 @@ perigo de travar o mouse da máquina se a função de retorno demorar.
 
 1. **Licenciamento.** Merchant of record + validação por servidor.
 
+### Versão 2.9.0 (código pronto, não publicada) — pedido de 2026-12-14
+
+- Veio da comparação com o VibeCursor (macOS), que tem sons de clique e um botão de testar.
+- `somClique` (nenhum/suave/mecanico/estalo, padrão nenhum) e `somVolume`. `som_clique()`
+  sintetiza o `.wav` (desenho próprio, ruído com semente fixa) em `%TEMP%`, um por tipo e
+  volume, porque `PlaySound` com `SND_ASYNC` não toca da memória. `tocar_clique()` usa
+  `winsound`, da biblioteca padrão. Mexer no volume gera um arquivo por valor (pequenos).
+- `Rastro.testar_clique(x, y)`: o mesmo caminho do clique de verdade (efeito + som); o
+  botão Testar da página Efeitos usa o centro do botão. Com o rastro desligado o efeito
+  não aparece (o `tique` limpa), só o som.
+- Testado (`teste_som.py`, 15 casos): duração e pico dos três sons, volume proporcional,
+  som igual a cada vez, padrão sem som, tipo inválido, clique toca uma vez e sem
+  explosão com "Sem efeito", Testar, prévia ao trocar, `PlaySound` de verdade sem erro.
+  **Ninguém ouviu os sons ainda** nem mediu o atraso entre o clique e o som.
+- `teste_270` "abre com o centro no cursor" falha quando o mouse está perto da borda: é
+  o empurrão para dentro da tela da 2.8.0, não defeito.
+
 ### Versão 2.8.1 — erro ao reabrir depois de atualizar (2026-12-07)
 
 - Jairo atualizou pelo app e viu "Failed to load Python DLL ...\_MEIxxxx\python312.dll".
