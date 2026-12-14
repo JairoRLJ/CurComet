@@ -3017,6 +3017,9 @@ class Atualizador(QObject):
                 urllib.request.urlretrieve(url, novo)
                 if novo.stat().st_size < 1_000_000:  # página de erro no lugar do programa
                     raise OSError("arquivo baixado pequeno demais")
+                with open(novo, "rb") as f:
+                    if f.read(2) != b"MZ":  # todo .exe do Windows começa assim
+                        raise OSError("o arquivo baixado não é um programa do Windows")
                 self.baixou.emit(novo)
             except Exception as e:
                 try:

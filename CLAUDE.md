@@ -354,6 +354,13 @@ perigo de travar o mouse da máquina se a função de retorno demorar.
   som igual a cada vez, padrão sem som, tipo inválido, clique toca uma vez e sem
   explosão com "Sem efeito", Testar, prévia ao trocar, `PlaySound` de verdade sem erro.
   **Ninguém ouviu os sons ainda** nem mediu o atraso entre o clique e o som.
+- Auditoria de segurança (2026-12-14, checklist de 14 controles que o Jairo mandou em PDF):
+  só leitura; nada comprovado. 11 controles não se aplicam (sem servidor, contas, banco,
+  pagamento nem IA) e voltam com a licença paga. Feito: ações do `build.yml` fixadas por
+  SHA (comentário com a versão ao lado; para atualizar, `git ls-remote` da tag) e
+  `Atualizador.baixar` recusa arquivo que não começa com `MZ` (`teste_baixar.py`).
+  Aberto: o `.exe` baixado não tem assinatura; conta do GitHub tomada = atualização
+  maliciosa. Só o certificado de assinatura resolve.
 - `teste_270` "abre com o centro no cursor" falha quando o mouse está perto da borda: é
   o empurrão para dentro da tela da 2.8.0, não defeito.
 
