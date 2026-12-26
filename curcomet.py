@@ -30,7 +30,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QColorDialog, QComboBox,
                                QVBoxLayout, QWidget)
 
 APP = "CurComet"
-VERSAO = "2.9.0"
+VERSAO = "2.9.1"
 REPO = "JairoRLJ/CurComet"
 CONFIG = Path.home() / ".curcomet.json"
 
@@ -2635,6 +2635,47 @@ def aplicar_cursor(chave, cor):
         return False
 
 
+def assinatura_seta():
+    """Desenho atual da seta do Windows, para notar se outro programa a trocou.
+
+    None se a leitura falhou ou se a seta está invisível: quem a esconde de propósito
+    (o "Achar o cursor" do WinGlass) desenha outra por cima e depois a devolve."""
+    if sys.platform != "win32":
+        return None
+    import ctypes
+    from ctypes import wintypes
+
+    class Icone(ctypes.Structure):
+        _fields_ = [("fIcon", wintypes.BOOL), ("x", wintypes.DWORD), ("y", wintypes.DWORD),
+                    ("mascara", ctypes.c_void_p), ("cor", ctypes.c_void_p)]
+
+    class Bitmap(ctypes.Structure):
+        _fields_ = [("tipo", wintypes.LONG), ("w", wintypes.LONG), ("h", wintypes.LONG),
+                    ("linha", wintypes.LONG), ("planos", wintypes.WORD),
+                    ("bits", wintypes.WORD), ("dados", ctypes.c_void_p)]
+    u, g = ctypes.WinDLL("user32"), ctypes.WinDLL("gdi32")
+    u.LoadCursorW.restype = ctypes.c_void_p
+    u.LoadCursorW.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+    u.GetIconInfo.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+    g.GetObjectW.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p]
+    g.GetBitmapBits.argtypes = [ctypes.c_void_p, wintypes.LONG, ctypes.c_void_p]
+    g.DeleteObject.argtypes = [ctypes.c_void_p]
+    i = Icone()
+    if not u.GetIconInfo(u.LoadCursorW(None, 32512), ctypes.byref(i)):
+        return None
+    b = Bitmap()
+    g.GetObjectW(i.cor or i.mascara, ctypes.sizeof(b), ctypes.byref(b))
+    dados = ctypes.create_string_buffer(max(1, b.linha * b.h))
+    lidos = g.GetBitmapBits(i.cor or i.mascara, len(dados), dados)
+    for h in (i.cor, i.mascara):
+        if h:
+            g.DeleteObject(h)
+    # sem cor, a 1ª metade é a máscara e a 2ª o desenho: tudo 1 e tudo 0 não pinta nada
+    meio = len(dados) // 2
+    invisivel = not i.cor and dados.raw == b"\xff" * meio + b"\0" * meio
+    return None if not lidos or invisivel else (i.x, i.y, b.w, b.h, dados.raw)
+
+
 MODS = {"ctrl": 0x0002, "alt": 0x0001, "shift": 0x0004, "meta": 0x0008}
 WM_HOTKEY = 0x0312
 
@@ -4055,6 +4096,7 @@ def main():
     restaurar_cursor()  # se uma execução anterior caiu com o cursor trocado, desfaz
     app.aboutToQuit.connect(restaurar_cursor)
     cursor_atual = [("sistema", None)]
+    seta_nossa = [None]  # assinatura da seta logo depois de aplicada
 
     def aplicar():
         while len(rastro.pontos) > max(2, int(cfg["comprimento"])):
@@ -4066,8 +4108,19 @@ def main():
         if desejado != cursor_atual[0]:
             cursor_atual[0] = desejado
             aplicar_cursor(*desejado)
+            seta_nossa[0] = assinatura_seta()
 
     aplicar()
+
+    def vigiar_cursor():
+        # outro programa ou o próprio Windows pode recarregar o esquema e apagar o nosso
+        if cursor_atual[0][0] != "sistema" and assinatura_seta() not in (None, seta_nossa[0]):
+            aplicar_cursor(*cursor_atual[0])
+            seta_nossa[0] = assinatura_seta()
+
+    vigia_cursor = QTimer()
+    vigia_cursor.timeout.connect(vigiar_cursor)
+    vigia_cursor.start(500)
 
     def alternar():
         cfg["ligado"] = not cfg["ligado"]

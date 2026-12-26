@@ -340,6 +340,21 @@ perigo de travar o mouse da máquina se a função de retorno demorar.
 
 1. **Licenciamento.** Merchant of record + validação por servidor.
 
+### Versão 2.9.1 (código pronto, não publicada) — cursor voltando ao do Windows, 2026-12-25
+
+- Jairo viu o cursor voltar ao padrão e crescer ao mexer rápido. Causa: o **WinGlass**
+  1.0.31, recurso "Achar o cursor" (`CursorFinderEnabled`, janela `GlassShellCursorFinder`).
+  Ao sacudir, troca os cursores do Windows por um invisível e desenha um grande; depois
+  volta ao esquema do usuário, apagando o `SetSystemCursor` do CurComet.
+- Correção: `vigiar_cursor()` em `main`, a cada 500 ms, compara `assinatura_seta()` (o
+  desenho; a alça não muda) com a guardada depois de aplicar e reaplica. Seta invisível
+  não conta como troca, para não desenhar por cima da ampliação. Só a seta é vigiada: se
+  outro programa trocar apenas os outros cursores, não é notado.
+- Testado com o WinGlass real e o `main()` de verdade: 3 sacudidas, os 13 cursores lidos
+  voltaram e não houve briga durante a ampliação; `SPI_SETCURSORS` de fora, volta em até
+  1,2 s; ao sair fica o do Windows; estilo "Do Windows" não é mexido. Leitura: ~0,2 ms.
+  Não testado: no `.exe` e com escala de tela acima de 100 %.
+
 ### Versão 2.9.0 (publicada em 2026-12-14) — pedido de 2026-12-14
 
 - Veio da comparação com o VibeCursor (macOS), que tem sons de clique e um botão de testar.
@@ -361,8 +376,8 @@ perigo de travar o mouse da máquina se a função de retorno demorar.
   `Atualizador.baixar` recusa arquivo que não começa com `MZ` (`teste_baixar.py`).
   Aberto: o `.exe` baixado não tem assinatura; conta do GitHub tomada = atualização
   maliciosa. Só o certificado de assinatura resolve.
-- `teste_270` "abre com o centro no cursor" falha quando o mouse está perto da borda: é
-  o empurrão para dentro da tela da 2.8.0, não defeito.
+- `teste_270` "abre com o centro no cursor" falha quando alguém mexe o mouse durante o
+  teste (ou com ele na borda): conferido em 2026-12-25, a roda abre a 1 px do cursor.
 
 ### Versão 2.8.1 — erro ao reabrir depois de atualizar (2026-12-07)
 

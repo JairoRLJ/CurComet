@@ -24,6 +24,12 @@ pythonw curcomet.py
 
 `pythonw` em vez de `python` evita a janela preta de console atrás do programa.
 
+## O que mudou na versão 2.9.1
+
+- **O cursor não volta mais sozinho ao do Windows.** Quando outro programa recarrega os
+  cursores (o "Achar o cursor" do WinGlass, por exemplo), o CurComet reaplica o dele em
+  cerca de meio segundo.
+
 ## O que mudou na versão 2.9
 
 - **Som do clique** (Efeitos): Suave, Mecânico ou Estalo, com volume. Desligado por
